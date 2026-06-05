@@ -1,0 +1,47 @@
+version: "3.8"
+
+services:
+  localstack:
+    container_name: geopolitical_localstack
+    image: localstack/localstack:2.3.2
+    ports:
+      - "5566:4566"
+    environment:
+      - SERVICES=s3
+      - AWS_DEFAULT_REGION=us-east-1
+
+  airflow-webserver:
+    container_name: geopolitical_airflow_webserver
+    image: apache/airflow:2.7.1-python3.9
+    restart: always
+    depends_on:
+      - localstack
+    ports:
+      - "8888:8080"
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=sqlite:////opt/airflow/airflow.db
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - _AIRFLOW_WWW_USER_USERNAME=airflow
+      - _AIRFLOW_WWW_USER_PASSWORD=airflow
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./scripts:/opt/airflow/scripts
+      - ./data:/opt/airflow/data
+    command: standalone
+
+  airflow-scheduler:
+    container_name: geopolitical_airflow_scheduler
+    image: apache/airflow:2.7.1-python3.9
+    restart: always
+    depends_on:
+      - airflow-webserver
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=sqlite:////opt/airflow/airflow.db
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./scripts:/opt/airflow/scripts
+      - ./data:/opt/airflow/data
+    command: scheduler
