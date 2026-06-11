@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   localstack:
     container_name: geopolitical_localstack
@@ -10,12 +8,35 @@ services:
       - SERVICES=s3
       - AWS_DEFAULT_REGION=us-east-1
 
+  elasticsearch:
+    container_name: geopolitical_elasticsearch
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.3
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+
+  kibana:
+    container_name: geopolitical_kibana
+    image: docker.elastic.co/kibana/kibana:8.11.3
+    depends_on:
+      - elasticsearch
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+
   airflow-webserver:
     container_name: geopolitical_airflow_webserver
     image: apache/airflow:2.7.1-python3.9
     restart: always
     depends_on:
       - localstack
+      - elasticsearch
     ports:
       - "8888:8080"
     environment:
@@ -24,6 +45,7 @@ services:
       - AIRFLOW__CORE__LOAD_EXAMPLES=False
       - _AIRFLOW_WWW_USER_USERNAME=airflow
       - _AIRFLOW_WWW_USER_PASSWORD=airflow
+      - _PIP_ADDITIONAL_REQUIREMENTS=boto3 requests yfinance elasticsearch pandas pyarrow
     volumes:
       - ./dags:/opt/airflow/dags
       - ./scripts:/opt/airflow/scripts
@@ -36,12 +58,17 @@ services:
     restart: always
     depends_on:
       - airflow-webserver
+      - elasticsearch
     environment:
       - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
       - AIRFLOW__CORE__SQL_ALCHEMY_CONN=sqlite:////opt/airflow/airflow.db
       - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - _PIP_ADDITIONAL_REQUIREMENTS=boto3 requests yfinance elasticsearch pandas pyarrow
     volumes:
       - ./dags:/opt/airflow/dags
       - ./scripts:/opt/airflow/scripts
       - ./data:/opt/airflow/data
     command: scheduler
+
+volumes:
+  elasticsearch_data:
