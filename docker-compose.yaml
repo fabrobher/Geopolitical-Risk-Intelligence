@@ -1,5 +1,9 @@
 version: "3.8"
 
+networks:
+  geopolitical_network:
+    name: geopolitical_network
+
 services:
   localstack:
     container_name: geopolitical_localstack
@@ -9,10 +13,14 @@ services:
     environment:
       - SERVICES=s3
       - AWS_DEFAULT_REGION=us-east-1
+    volumes:
+      - ./data:/var/lib/localstack
+    networks:
+      - geopolitical_network
 
-  airflow-webserver:
-    container_name: geopolitical_airflow_webserver
-    image: apache/airflow:2.7.1-python3.9
+  airflow:
+    container_name: geopolitical_airflow
+    build: . # Compila il Dockerfile locale con Java 11 pre-installato
     restart: always
     depends_on:
       - localstack
@@ -22,26 +30,10 @@ services:
       - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
       - AIRFLOW__CORE__SQL_ALCHEMY_CONN=sqlite:////opt/airflow/airflow.db
       - AIRFLOW__CORE__LOAD_EXAMPLES=False
-      - _AIRFLOW_WWW_USER_USERNAME=airflow
-      - _AIRFLOW_WWW_USER_PASSWORD=airflow
     volumes:
       - ./dags:/opt/airflow/dags
       - ./scripts:/opt/airflow/scripts
       - ./data:/opt/airflow/data
-    command: standalone
-
-  airflow-scheduler:
-    container_name: geopolitical_airflow_scheduler
-    image: apache/airflow:2.7.1-python3.9
-    restart: always
-    depends_on:
-      - airflow-webserver
-    environment:
-      - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
-      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=sqlite:////opt/airflow/airflow.db
-      - AIRFLOW__CORE__LOAD_EXAMPLES=False
-    volumes:
-      - ./dags:/opt/airflow/dags
-      - ./scripts:/opt/airflow/scripts
-      - ./data:/opt/airflow/data
-    command: scheduler
+    command: bash -c "airflow db init && airflow users create --username airflow --password airflow --firstname Admin --lastname Admin --role Admin --email admin@example.com; airflow standalone"
+    networks:
+      - geopolitical_network
