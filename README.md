@@ -1,28 +1,70 @@
 # Global Geopolitical Risk & Commodity Shock Tracker
 
-An end-to-end Big Data architecture built to ingest, store, validate, transform, and prepare geopolitical and financial data for downstream analytical processing.
+An end-to-end Big Data project that ingests, stores, validates, transforms, combines, indexes and visualizes geopolitical and financial data.
 
-This workspace currently contains the **Data Ingestion, Pipeline Orchestration, and Spark Transformation layers** of the project.
+The project builds a local Data Lake architecture using Docker, Apache Airflow, LocalStack S3, Apache Spark, Elasticsearch and Kibana.
 
-The system collects data from external sources, stores it in a local S3-compatible Data Lake, validates the raw ingestion layer, and transforms the raw data into optimized Parquet datasets using Apache Spark.
+The final goal is to generate a **Global Geopolitical Risk Index** by combining geopolitical event data from GDELT with commodity market data from Yahoo Finance. The resulting dataset is indexed into Elasticsearch and exposed through a Kibana dashboard.
 
 ---
 
-## 🏗️ Architecture Overview
+## Table of Contents
 
-The system architecture is containerized using **Docker Compose** to emulate cloud-native components locally without using real AWS resources.
+* [Project Overview](#project-overview)
+* [Architecture Overview](#architecture-overview)
+* [Repository Structure](#repository-structure)
+* [Data Sources](#data-sources)
+* [Data Lake Structure](#data-lake-structure)
+* [Pipeline Stages](#pipeline-stages)
+* [Technologies Used](#technologies-used)
+* [Quick Start Guide](#quick-start-guide)
+* [Running the Pipeline with Airflow](#running-the-pipeline-with-airflow)
+* [Running Scripts Manually](#running-scripts-manually)
+* [Inspecting the Data Lake](#inspecting-the-data-lake)
+* [Elasticsearch and Kibana](#elasticsearch-and-kibana)
+* [Expected Output](#expected-output)
+* [Troubleshooting](#troubleshooting)
+* [Project Notes](#project-notes)
+* [Final Project Output](#final-project-output)
+* [Authors](#authors)
 
-* **Orchestration:** Apache Airflow.
-* **Storage Emulation:** LocalStack S3.
-* **Distributed Processing:** Apache Spark / PySpark.
-* **Data Sources:** GDELT Project API and Yahoo Finance.
-* **Storage Format:** Apache Parquet.
-* **Data Lake Layers:** Raw Layer and Formatted Layer.
+---
 
-The current pipeline follows this flow:
+## Project Overview
+
+This project implements a complete Big Data pipeline with the following objectives:
+
+1. Ingest external data from the Internet.
+2. Store raw data in a local S3-compatible Data Lake.
+3. Validate the raw ingestion layer.
+4. Transform raw data into clean analytical datasets using Apache Spark.
+5. Combine multiple data sources into a final usage layer.
+6. Calculate geopolitical and commodity-based risk indicators.
+7. Index the final results into Elasticsearch.
+8. Build a Kibana dashboard to expose the results to end users.
+
+The project focuses on geopolitical risk analysis and commodity market shocks.
+
+The final analytical output is a dataset called:
+
+```text
+geopolitical-risk-index
+```
+
+This dataset contains aggregated geopolitical indicators, commodity price movement indicators, anomaly flags, risk scores and risk levels.
+
+---
+
+## Architecture Overview
+
+The system is fully containerized using Docker Compose.
+
+The architecture emulates a cloud-native Big Data environment locally:
 
 ```text
 External Data Sources
+        ↓
+Airflow Orchestration
         ↓
 Raw Data Ingestion
         ↓
@@ -30,59 +72,156 @@ LocalStack S3 Raw Layer
         ↓
 Raw Data Validation
         ↓
-Spark Transformation
+Spark Formatting Layer
         ↓
 Formatted Parquet Layer
+        ↓
+Spark Usage / Combination Layer
+        ↓
+Usage Parquet Layer
+        ↓
+Elasticsearch Indexing
+        ↓
+Kibana Dashboard
 ```
+
+Main components:
+
+* **Apache Airflow** orchestrates the pipeline.
+* **LocalStack S3** emulates AWS S3 locally.
+* **Apache Spark / PySpark** performs distributed transformations.
+* **Elasticsearch** stores the final indexed analytical dataset.
+* **Kibana** exposes the final results through dashboards.
+* **Docker Compose** runs all services locally.
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 
 ```text
+.
 ├── dags/
-│   └── global_geopolitical_risk_pipeline.py      # Airflow DAG defining the full pipeline flow
+│   ├── __pycache__/
+│   └── global_geopolitical_risk_pipeline.py
+│
+├── data/
+│   ├── cache/
+│   │   ├── machine.json
+│   │   ├── server.test.pem
+│   │   ├── server.test.pem.crt
+│   │   ├── server.test.pem.key
+│   │   └── service-catalog-2_3_2-1_31_58.pickle
+│   ├── lib/
+│   ├── logs/
+│   ├── tmp/
+│   └── usage/
+│
+├── kibana/
 │
 ├── scripts/
+│   ├── analytics/
+│   │   ├── build_risk_index.py
+│   │   └── index_to_elasticsearch.py
+│   │
+│   ├── combine/
+│   │
 │   ├── extract/
-│   │   ├── extract_gdelt.py                      # Downloads raw GDELT global event files (.zip)
-│   │   ├── extract_commodities.py                # Downloads commodity prices and daily returns (.json)
-│   │   └── validate_raw_data.py                  # Validates raw ingestion outputs
+│   │   ├── __pycache__/
+│   │   ├── extract_commodities.py
+│   │   ├── extract_gdelt.py
+│   │   └── validate_raw_data.py
+│   │
+│   ├── index/
+│   │   └── create_index.py
+│   │
+│   ├── ml/
 │   │
 │   └── transform/
-│       ├── format_gdelt.py                       # Spark transformation for GDELT events
-│       └── format_commodities.py                 # Spark transformation for commodity prices
+│       ├── format_commodities.py
+│       └── format_gdelt.py
 │
-├── data/                                         # Local mounted data folder
-├── docker-compose.yaml                           # Provisions Airflow, LocalStack, and networking
-├── Dockerfile                                    # Custom Airflow image with Java and PySpark
-├── init_datalake.py                              # Creates the LocalStack S3 bucket
-├── check_s3.py                                   # Helper script to inspect S3 bucket contents
-├── download_samples.py                           # Downloads S3 objects into the local data folder
+├── check_s3.py
+├── docker-compose.yaml
+├── Dockerfile
+├── init_datalake.py
+├── download_samples.py
 └── README.md
 ```
 
+### Main files
+
+| File                                   | Purpose                                                     |
+| -------------------------------------- | ----------------------------------------------------------- |
+| `global_geopolitical_risk_pipeline.py` | Airflow DAG that orchestrates the complete pipeline         |
+| `extract_gdelt.py`                     | Downloads raw GDELT event files                             |
+| `extract_commodities.py`               | Downloads commodity market data                             |
+| `validate_raw_data.py`                 | Validates the raw ingestion layer                           |
+| `format_gdelt.py`                      | Converts raw GDELT ZIP files into formatted Parquet         |
+| `format_commodities.py`                | Converts commodity JSON files into formatted Parquet        |
+| `build_risk_index.py`                  | Builds the final usage layer and calculates risk indicators |
+| `index_to_elasticsearch.py`            | Indexes the final usage layer into Elasticsearch            |
+| `create_index.py`                      | Optional helper script for Elasticsearch index creation     |
+| `init_datalake.py`                     | Creates the LocalStack S3 bucket                            |
+| `check_s3.py`                          | Lists the content of the S3 Data Lake                       |
+| `download_samples.py`                  | Downloads S3 objects into the local `data/` folder          |
+
 ---
 
-## 📦 Data Sources
+## Data Sources
 
-### GDELT Project
+## 1. GDELT Project
 
-The pipeline downloads the latest available GDELT event file from the GDELT public data feed.
+The pipeline uses GDELT event files as the geopolitical data source.
 
-The raw files are stored as compressed ZIP files in the Data Lake:
+GDELT provides global event data extracted from international news sources. The raw files are downloaded as compressed ZIP files.
+
+Raw GDELT files are stored in:
 
 ```text
 data/raw/gdelt/events/date=YYYY-MM-DD/
 ```
 
-These files contain global geopolitical events extracted from international news sources.
+Expected raw format:
+
+```text
+*.zip
+```
+
+The transformation layer extracts the CSV content from the ZIP files and maps relevant event fields.
+
+Main fields extracted:
+
+```text
+event_date
+actor1_country
+actor2_country
+country_code
+event_code
+event_root_code
+goldstein_score
+avg_tone
+num_mentions
+source_url
+```
+
+The GDELT transformation filters events related to the following target countries:
+
+```text
+UKR
+RUS
+ISR
+PSE
+IRN
+CHN
+TWN
+USA
+```
 
 ---
 
-### Yahoo Finance Commodities
+## 2. Yahoo Finance Commodities
 
-The project uses the `yfinance` Python library to collect recent market information for selected commodities.
+The project uses Yahoo Finance through the `yfinance` Python library to collect commodity market data.
 
 The monitored commodities are:
 
@@ -98,34 +237,44 @@ Copper
 For each commodity, the pipeline stores:
 
 ```text
-ticker
+commodity
+series_id
 price_close
 daily_return_pct
 source
+price_date
 ```
 
-The raw commodity data is stored as JSON:
+Raw commodity data is stored in JSON format:
 
 ```text
 data/raw/finance/commodities/date=YYYY-MM-DD/
 ```
 
+Expected raw file:
+
+```text
+commodity_prices_YYYY-MM-DD.json
+```
+
 ---
 
-## 🗂️ Data Lake Structure
+## Data Lake Structure
 
-The project follows a layered Data Lake approach.
+The project follows a layered Data Lake architecture.
 
-### Raw Layer
+---
 
-The raw layer stores the original downloaded data without transformation.
+## Raw Layer
+
+The raw layer stores the original downloaded data without analytical transformation.
 
 ```text
 data/raw/gdelt/events/date=YYYY-MM-DD/
 data/raw/finance/commodities/date=YYYY-MM-DD/
 ```
 
-Expected raw files:
+Expected files:
 
 ```text
 *.zip
@@ -134,18 +283,30 @@ commodity_prices_YYYY-MM-DD.json
 
 ---
 
-### Formatted Layer
+## Formatted Layer
 
-The formatted layer stores cleaned and structured datasets generated with Apache Spark.
+The formatted layer stores cleaned and structured datasets in Parquet format.
 
 ```text
 data/formatted/gdelt/events/
 data/formatted/finance/commodities/
 ```
 
-The formatted datasets are written in **Parquet** format and partitioned by date.
+The formatted datasets are partitioned by date.
 
-Expected Spark output files include:
+GDELT formatted output:
+
+```text
+data/formatted/gdelt/events/event_date=YYYY-MM-DD/
+```
+
+Commodities formatted output:
+
+```text
+data/formatted/finance/commodities/price_date=YYYY-MM-DD/
+```
+
+Expected Spark output files:
 
 ```text
 _SUCCESS
@@ -154,148 +315,35 @@ part-00000-....snappy.parquet
 
 ---
 
-## ⚙️ Technologies Used
+## Usage Layer
 
-| Technology             | Purpose                                           |
-| ---------------------- | ------------------------------------------------- |
-| Docker                 | Containerized execution environment               |
-| Docker Compose         | Multi-container orchestration                     |
-| Apache Airflow         | Workflow orchestration                            |
-| LocalStack             | Local AWS S3-compatible storage                   |
-| Apache Spark / PySpark | Distributed data transformation                   |
-| Java 11                | Spark runtime requirement                         |
-| Python                 | Ingestion, validation, and transformation scripts |
-| boto3                  | Communication with LocalStack S3                  |
-| requests               | GDELT file download                               |
-| yfinance               | Commodity price extraction                        |
-| Parquet                | Optimized columnar storage                        |
-
----
-
-## 🚀 Quick Start Guide
-
-Follow these steps to launch the project and execute the current pipeline.
-
----
-
-## 1. Prerequisites
-
-Make sure Docker Desktop is installed and running.
-
-Check Docker with:
-
-```powershell
-docker --version
-docker compose version
-```
-
-Also make sure Python is available:
-
-```powershell
-python --version
-```
-
-If `python` does not work on Windows, try:
-
-```powershell
-py --version
-```
-
----
-
-## 2. Install Local Python Dependencies
-
-Some helper scripts are executed from the host machine, so local Python dependencies are required.
-
-```powershell
-python -m pip install boto3 requests yfinance
-```
-
-If needed, use:
-
-```powershell
-py -m pip install boto3 requests yfinance
-```
-
----
-
-## 3. Start the Infrastructure
-
-Open a terminal in the project root directory and run:
-
-```powershell
-docker compose up -d
-```
-
-This starts the containerized environment, including LocalStack and Airflow.
-
-Verify that the containers are running:
-
-```powershell
-docker ps
-```
-
-You should see containers such as:
+The usage layer stores the final analytical output of the project.
 
 ```text
-geopolitical_localstack
-geopolitical_airflow
+data/usage/geopolitical_risk_index/
 ```
 
-Depending on the project version, Airflow may appear as separate webserver and scheduler containers.
+This layer combines:
 
----
+* Aggregated GDELT geopolitical event indicators.
+* Commodity price movement indicators.
+* Price anomaly detection.
+* Risk score calculation.
+* Risk level classification.
 
-## 4. Initialize the S3 Data Lake
-
-Create the required S3 bucket inside LocalStack:
-
-```powershell
-python init_datalake.py
-```
-
-Expected output:
+Expected usage layer output:
 
 ```text
-Bucket 'geopolitical-data-lake' successfully created on LocalStack S3!
-```
-
-If the bucket already exists, the script may return a warning. This is not necessarily a problem.
-
----
-
-## 5. Open Airflow
-
-Access the Airflow web interface:
-
-```text
-http://localhost:8888
-```
-
-Default credentials:
-
-```text
-Username: airflow
-Password: airflow
-```
-
-Locate the DAG:
-
-```text
-global_geopolitical_risk_pipeline
-```
-
-Activate it if necessary and click:
-
-```text
-Trigger DAG
+data/usage/geopolitical_risk_index/market_date=YYYY-MM-DD/
+part-00000-....snappy.parquet
+_SUCCESS
 ```
 
 ---
 
-## 🔄 Pipeline Flow
+## Pipeline Stages
 
-The current pipeline is composed of the following stages:
+The complete Airflow DAG is composed of the following tasks:
 
 ```text
 extract_gdelt_events
@@ -305,6 +353,10 @@ validate_raw_data
         ↓
 format_gdelt_with_spark
 format_commodities_with_spark
+        ↓
+build_risk_index
+        ↓
+index_to_elasticsearch
 ```
 
 ---
@@ -313,45 +365,45 @@ format_commodities_with_spark
 
 ### GDELT Extraction
 
-The GDELT extraction task downloads the latest available compressed global event file and stores it in LocalStack S3.
+The GDELT extraction task downloads the latest available compressed GDELT event file and uploads it to LocalStack S3.
 
 Output path:
 
 ```text
-data/raw/gdelt/events/date=YYYY-MM-DD/
+s3://geopolitical-data-lake/data/raw/gdelt/events/date=YYYY-MM-DD/
 ```
 
-Expected format:
+Expected file type:
 
 ```text
-*.zip
+.zip
 ```
 
 ---
 
 ### Commodity Extraction
 
-The commodity extraction task queries Yahoo Finance and stores the latest commodity market data as JSON.
+The commodity extraction task queries Yahoo Finance and stores the latest commodity data as JSON.
 
 Output path:
 
 ```text
-data/raw/finance/commodities/date=YYYY-MM-DD/
+s3://geopolitical-data-lake/data/raw/finance/commodities/date=YYYY-MM-DD/
 ```
 
-Expected format:
+Expected file type:
 
 ```text
-commodity_prices_YYYY-MM-DD.json
+.json
 ```
 
 ---
 
 ## 2. Raw Data Validation
 
-The validation task checks that the raw files exist and have the expected characteristics.
+The validation task checks that the raw files exist and have the expected format.
 
-The validation includes:
+Validation checks include:
 
 ```text
 GDELT raw file exists
@@ -366,23 +418,38 @@ If validation fails, the pipeline stops.
 
 ---
 
-## 3. Spark Transformation Layer
+## 3. Spark Formatting Layer
 
-After successful raw data validation, the Spark transformation scripts convert the raw data into structured Parquet datasets.
+The formatting layer converts raw data into clean Parquet datasets.
 
 ---
 
 ### GDELT Formatting
 
-The GDELT transformation script reads raw GDELT ZIP files from:
+The GDELT formatting script reads raw ZIP files from:
 
 ```text
 s3a://geopolitical-data-lake/data/raw/gdelt/events/*/*.zip
 ```
 
-It extracts and maps relevant GDELT fields such as:
+Because GDELT files are compressed ZIP files, the script reads them as binary files, extracts the inner CSV content, parses tab-separated rows, maps the relevant columns and writes the result as Parquet.
+
+Formatted output:
 
 ```text
+s3a://geopolitical-data-lake/data/formatted/gdelt/events
+```
+
+Partition column:
+
+```text
+event_date
+```
+
+Main columns:
+
+```text
+event_date
 actor1_country
 actor2_country
 country_code
@@ -392,45 +459,33 @@ goldstein_score
 avg_tone
 num_mentions
 source_url
-event_date
-```
-
-The script filters events related to the following target countries:
-
-```text
-UKR
-RUS
-ISR
-PSE
-IRN
-CHN
-TWN
-USA
-```
-
-The formatted GDELT dataset is written to:
-
-```text
-s3a://geopolitical-data-lake/data/formatted/gdelt/events
-```
-
-The output is partitioned by:
-
-```text
-event_date
 ```
 
 ---
 
 ### Commodities Formatting
 
-The commodities transformation script reads raw JSON files from:
+The commodities formatting script reads raw JSON files from:
 
 ```text
 s3a://geopolitical-data-lake/data/raw/finance/commodities/*/*.json
 ```
 
-It flattens the nested commodity JSON into a structured dataset with the following columns:
+It flattens the nested JSON structure into a tabular dataset.
+
+Formatted output:
+
+```text
+s3a://geopolitical-data-lake/data/formatted/finance/commodities
+```
+
+Partition column:
+
+```text
+price_date
+```
+
+Main columns:
 
 ```text
 price_date
@@ -441,79 +496,480 @@ daily_return_pct
 source
 ```
 
-The formatted commodities dataset is written to:
+---
+
+## 4. Usage Layer: Geopolitical Risk Index
+
+The usage layer is created by:
 
 ```text
+scripts/analytics/build_risk_index.py
+```
+
+This script reads:
+
+```text
+s3a://geopolitical-data-lake/data/formatted/gdelt/events
 s3a://geopolitical-data-lake/data/formatted/finance/commodities
 ```
 
-The output is partitioned by:
+It aggregates GDELT events by:
 
 ```text
-price_date
+event_date
+country_code
+```
+
+The aggregation computes:
+
+```text
+event_count
+avg_tone
+avg_goldstein_score
+total_mentions
+sample_source_url
+```
+
+It also prepares commodity data with:
+
+```text
+market_date
+commodity
+series_id
+price_close
+daily_return_pct
+commodity_source
+```
+
+Because the GDELT sample data may contain historical event dates while the commodity data is collected from the current market date, the usage layer combines both sources using a cross-join strategy.
+
+This allows the project to build a demonstrable analytical output even when the two sources do not share the exact same date.
+
+Final output columns:
+
+```text
+event_date
+market_date
+country_code
+commodity
+series_id
+event_count
+avg_tone
+avg_goldstein_score
+total_mentions
+price_close
+daily_return_pct
+price_anomaly
+price_anomaly_score
+risk_score
+risk_level
+sample_source_url
+commodity_source
 ```
 
 ---
 
-## ▶️ Running Transformation Scripts Manually
+## Risk Score Logic
 
-The Spark transformation scripts can also be executed manually inside the Airflow container.
+The final risk score combines geopolitical event intensity, media tone, Goldstein score and commodity price anomaly.
 
-### Run GDELT Formatting
+The current formula is:
 
-```powershell
-docker exec -it geopolitical_airflow python /opt/airflow/scripts/transform/format_gdelt.py
+```text
+risk_score =
+    event_count * 0.35
+  + abs(avg_tone) * 8.0
+  + abs(avg_goldstein_score) * 5.0
+  + abs(daily_return_pct) * 10.0
 ```
 
-If your project uses separate Airflow containers:
+The result is rounded to two decimals.
 
-```powershell
-docker exec -it geopolitical_airflow_webserver python /opt/airflow/scripts/transform/format_gdelt.py
+---
+
+## Price Anomaly Logic
+
+A commodity price anomaly is detected when the absolute daily return is greater than or equal to 2%.
+
+```text
+price_anomaly = abs(daily_return_pct) >= 2.0
+```
+
+The anomaly score is:
+
+```text
+price_anomaly_score = abs(daily_return_pct)
 ```
 
 ---
 
-### Run Commodities Formatting
+## Risk Level Classification
 
-```powershell
-docker exec -it geopolitical_airflow python /opt/airflow/scripts/transform/format_commodities.py
-```
+The project classifies risk into three levels:
 
-If your project uses separate Airflow containers:
-
-```powershell
-docker exec -it geopolitical_airflow_webserver python /opt/airflow/scripts/transform/format_commodities.py
+```text
+High    → risk_score >= 80
+Medium  → risk_score >= 50 and risk_score < 80
+Low     → risk_score < 50
 ```
 
 ---
 
-## 🔍 Inspecting the Data Lake
+## 5. Elasticsearch Indexing
 
-To check the current contents of the LocalStack S3 bucket, run:
+The final usage layer is indexed into Elasticsearch by:
+
+```text
+scripts/analytics/index_to_elasticsearch.py
+```
+
+The Elasticsearch index is:
+
+```text
+geopolitical-risk-index
+```
+
+The indexing script:
+
+1. Connects to Elasticsearch.
+2. Creates the index if it does not exist.
+3. Defines field mappings.
+4. Reads the usage layer from S3.
+5. Converts Spark rows into JSON-safe documents.
+6. Uses bulk indexing to send documents to Elasticsearch.
+
+Document IDs follow this structure:
+
+```text
+event_date_market_date_country_code_commodity
+```
+
+Example:
+
+```text
+2014-02-18_2026-06-12_020_Brent_Oil
+```
+
+---
+
+## 6. Kibana Dashboard
+
+The project exposes the final Elasticsearch index through Kibana.
+
+Kibana URL:
+
+```text
+http://localhost:5601
+```
+
+Data View:
+
+```text
+geopolitical-risk-index
+```
+
+Time field:
+
+```text
+market_date
+```
+
+Dashboard name:
+
+```text
+Global Geopolitical Risk Dashboard
+```
+
+Current dashboard visualizations:
+
+1. **Average risk score by commodity**
+
+   * Bar chart.
+   * X-axis: `commodity`
+   * Y-axis: average of `risk_score`
+
+2. **Risk level distribution**
+
+   * Donut chart.
+   * Slice by `risk_level`
+   * Metric: count of records
+
+3. **Price anomalies by commodity and country**
+
+   * Table.
+   * Rows: `commodity`, `country_code`, `risk_level`, `price_anomaly`
+   * Metric: count of records
+   * Filter: `price_anomaly: true`
+
+4. **Average risk score by country**
+
+   * Bar chart.
+   * X-axis: `country_code`
+   * Y-axis: average of `risk_score`
+
+---
+
+## Technologies Used
+
+| Technology             | Purpose                                                               |
+| ---------------------- | --------------------------------------------------------------------- |
+| Docker                 | Containerized execution environment                                   |
+| Docker Compose         | Multi-container orchestration                                         |
+| Apache Airflow         | Pipeline orchestration                                                |
+| LocalStack             | Local AWS S3-compatible storage                                       |
+| Apache Spark / PySpark | Distributed data formatting and analytical processing                 |
+| Java 11                | Spark runtime requirement                                             |
+| Python                 | Ingestion, validation, transformation, analytics and indexing scripts |
+| boto3                  | Communication with LocalStack S3                                      |
+| requests               | GDELT file download                                                   |
+| yfinance               | Commodity price extraction                                            |
+| Parquet                | Optimized columnar storage                                            |
+| Elasticsearch          | Search and analytical index                                           |
+| Kibana                 | Dashboard and visualization layer                                     |
+
+---
+
+## Quick Start Guide
+
+## 1. Prerequisites
+
+Make sure Docker Desktop is installed and running.
+
+Check Docker:
+
+```powershell
+docker --version
+docker compose version
+```
+
+Check Python:
+
+```powershell
+python --version
+```
+
+If needed on Windows:
+
+```powershell
+py --version
+```
+
+---
+
+## 2. Install Local Python Dependencies
+
+Some helper scripts are executed from the host machine.
+
+Install the local Python dependencies:
+
+```powershell
+python -m pip install boto3 requests yfinance
+```
+
+If needed:
+
+```powershell
+py -m pip install boto3 requests yfinance
+```
+
+---
+
+## 3. Start the Infrastructure
+
+From the project root directory:
+
+```powershell
+docker compose up -d
+```
+
+Verify containers:
+
+```powershell
+docker ps
+```
+
+Expected containers:
+
+```text
+geopolitical_localstack
+geopolitical_airflow
+geopolitical_elasticsearch
+geopolitical_kibana
+```
+
+Service URLs:
+
+```text
+Airflow:        http://localhost:8888
+Elasticsearch: http://localhost:9200
+Kibana:         http://localhost:5601
+LocalStack S3:  http://localhost:5566
+```
+
+---
+
+## 4. Initialize the Data Lake
+
+Create the required S3 bucket inside LocalStack:
+
+```powershell
+python init_datalake.py
+```
+
+Expected bucket:
+
+```text
+geopolitical-data-lake
+```
+
+---
+
+## 5. Open Airflow
+
+Access Airflow:
+
+```text
+http://localhost:8888
+```
+
+Default credentials:
+
+```text
+Username: airflow
+Password: airflow
+```
+
+Find the DAG:
+
+```text
+global_geopolitical_risk_pipeline
+```
+
+Activate it if necessary and click:
+
+```text
+Trigger DAG
+```
+
+---
+
+## Running the Pipeline with Airflow
+
+The full DAG runs all stages:
+
+```text
+extract_gdelt_events
+extract_commodity_prices
+validate_raw_data
+format_gdelt_with_spark
+format_commodities_with_spark
+build_risk_index
+index_to_elasticsearch
+```
+
+After a successful execution:
+
+1. Raw data is available in the raw layer.
+2. Formatted Parquet data is available in the formatted layer.
+3. The final risk index is available in the usage layer.
+4. Elasticsearch contains the `geopolitical-risk-index` index.
+5. Kibana can display the dashboard.
+
+---
+
+## Running Scripts Manually
+
+The scripts can also be executed manually.
+
+---
+
+## Initialize LocalStack S3 Bucket
+
+```powershell
+python init_datalake.py
+```
+
+---
+
+## Inspect S3 Data Lake
 
 ```powershell
 python check_s3.py
 ```
 
-Expected raw layer output:
+---
 
-```text
-data/raw/gdelt/events/date=YYYY-MM-DD/...
-data/raw/finance/commodities/date=YYYY-MM-DD/...
-```
+## Run GDELT Formatting
 
-Expected formatted layer output:
-
-```text
-data/formatted/gdelt/events/...
-data/formatted/finance/commodities/...
+```powershell
+docker exec -it geopolitical_airflow python /opt/airflow/scripts/transform/format_gdelt.py
 ```
 
 ---
 
-## 📥 Downloading Samples Locally
+## Run Commodities Formatting
 
-To download the S3 objects into the local project folder, run:
+```powershell
+docker exec -it geopolitical_airflow python /opt/airflow/scripts/transform/format_commodities.py
+```
+
+---
+
+## Build Risk Index
+
+```powershell
+docker exec -it geopolitical_airflow python /opt/airflow/scripts/analytics/build_risk_index.py
+```
+
+---
+
+## Index to Elasticsearch
+
+```powershell
+docker exec -it geopolitical_airflow python /opt/airflow/scripts/analytics/index_to_elasticsearch.py
+```
+
+---
+
+## Check Elasticsearch Index
+
+```powershell
+curl http://localhost:9200/geopolitical-risk-index/_search?pretty
+```
+
+Or open in the browser:
+
+```text
+http://localhost:9200/geopolitical-risk-index/_search?pretty
+```
+
+---
+
+## Inspecting the Data Lake
+
+Run:
+
+```powershell
+python check_s3.py
+```
+
+Expected output after a full successful run:
+
+```text
+data/raw/gdelt/events/date=YYYY-MM-DD/...
+data/raw/finance/commodities/date=YYYY-MM-DD/...
+
+data/formatted/gdelt/events/event_date=YYYY-MM-DD/...
+data/formatted/finance/commodities/price_date=YYYY-MM-DD/...
+
+data/usage/geopolitical_risk_index/market_date=YYYY-MM-DD/...
+```
+
+---
+
+## Downloading Samples Locally
+
+To download S3 objects into the local project folder:
 
 ```powershell
 python download_samples.py
@@ -525,20 +981,105 @@ This recreates the S3 folder structure locally under:
 data/
 ```
 
-Example:
+---
+
+## Elasticsearch and Kibana
+
+## Elasticsearch
+
+Elasticsearch URL:
 
 ```text
-data/raw/gdelt/events/date=YYYY-MM-DD/
-data/raw/finance/commodities/date=YYYY-MM-DD/
-data/formatted/gdelt/events/
-data/formatted/finance/commodities/
+http://localhost:9200
+```
+
+Health check:
+
+```powershell
+curl http://localhost:9200
+```
+
+Cluster health:
+
+```powershell
+curl http://localhost:9200/_cluster/health?pretty
+```
+
+Search the final index:
+
+```powershell
+curl http://localhost:9200/geopolitical-risk-index/_search?pretty
+```
+
+Delete the index if reindexing from scratch is needed:
+
+```powershell
+curl -X DELETE http://localhost:9200/geopolitical-risk-index
+```
+
+Then run:
+
+```powershell
+docker exec -it geopolitical_airflow python /opt/airflow/scripts/analytics/index_to_elasticsearch.py
 ```
 
 ---
 
-## ✅ Expected Successful Execution
+## Kibana
 
-The project is correctly executed if the following checklist is completed:
+Kibana URL:
+
+```text
+http://localhost:5601
+```
+
+Create a Data View:
+
+```text
+Stack Management → Data Views → Create data view
+```
+
+Data View configuration:
+
+```text
+Name: geopolitical-risk-index
+Index pattern: geopolitical-risk-index
+Timestamp field: market_date
+```
+
+Recommended time range:
+
+```text
+From: 2026-06-12 00:00:00
+To: 2026-06-13 00:00:00
+```
+
+or:
+
+```text
+Last 15 years
+```
+
+Recommended dashboard:
+
+```text
+Global Geopolitical Risk Dashboard
+```
+
+Recommended visualizations:
+
+```text
+Average risk score by commodity
+Risk level distribution
+Price anomalies by commodity and country
+Average risk score by country
+```
+
+---
+
+## Expected Output
+
+A full successful execution should produce:
 
 ```text
 [OK] Docker containers are running
@@ -551,14 +1092,41 @@ The project is correctly executed if the following checklist is completed:
 [OK] Commodities Spark formatting succeeds
 [OK] Formatted GDELT Parquet files are created
 [OK] Formatted commodities Parquet files are created
-[OK] _SUCCESS files are present in the formatted layer
+[OK] Usage risk index Parquet files are created
+[OK] Elasticsearch index is created
+[OK] Documents are indexed in Elasticsearch
+[OK] Kibana Data View is created
+[OK] Kibana dashboard displays the final output
+```
+
+Example Elasticsearch document:
+
+```json
+{
+  "event_date": "2014-02-18",
+  "country_code": "020",
+  "commodity": "Brent_Oil",
+  "series_id": "BZ=F",
+  "event_count": 1,
+  "avg_tone": -2.07253886010363,
+  "avg_goldstein_score": 3.0,
+  "total_mentions": 4,
+  "price_close": 88.11,
+  "daily_return_pct": -2.5116,
+  "price_anomaly": true,
+  "price_anomaly_score": 2.5116,
+  "risk_score": 57.05,
+  "risk_level": "Medium",
+  "commodity_source": "Yahoo Finance",
+  "market_date": "2026-06-12"
+}
 ```
 
 ---
 
-## 🛠️ Troubleshooting
+## Troubleshooting
 
-### Docker is not running
+## Docker is not running
 
 Start Docker Desktop and run:
 
@@ -568,7 +1136,7 @@ docker compose up -d
 
 ---
 
-### The S3 bucket does not exist
+## S3 bucket does not exist
 
 Run:
 
@@ -578,49 +1146,113 @@ python init_datalake.py
 
 ---
 
-### Airflow is not accessible
+## Airflow is not accessible
 
-Check whether the container is running:
+Check the container:
 
 ```powershell
 docker ps
 ```
 
-Then inspect the logs:
+Inspect logs:
 
 ```powershell
-docker logs geopolitical_airflow
+docker logs geopolitical_airflow --tail 100
 ```
 
-If your project uses separate Airflow containers:
+Restart Airflow:
 
 ```powershell
-docker logs geopolitical_airflow_webserver
-docker logs geopolitical_airflow_scheduler
+docker restart geopolitical_airflow
 ```
 
 ---
 
-### No raw data appears in S3
+## Elasticsearch is not running
 
-Run:
+Check containers:
 
 ```powershell
-python check_s3.py
+docker ps
 ```
 
-Then verify that the following paths exist:
+If `geopolitical_elasticsearch` is missing:
+
+```powershell
+docker ps -a
+docker logs geopolitical_elasticsearch --tail 100
+docker start geopolitical_elasticsearch
+```
+
+If Elasticsearch keeps stopping, increase memory in `docker-compose.yaml`:
+
+```yaml
+environment:
+  - ES_JAVA_OPTS=-Xms512m -Xmx512m
+mem_limit: 1g
+```
+
+Then restart:
+
+```powershell
+docker compose down
+docker compose up -d
+```
+
+---
+
+## Kibana shows Code 503
+
+This usually means Kibana cannot reach Elasticsearch or Elasticsearch is temporarily unavailable.
+
+Check Elasticsearch:
+
+```powershell
+curl http://localhost:9200
+```
+
+Restart both services:
+
+```powershell
+docker restart geopolitical_elasticsearch geopolitical_kibana
+```
+
+Wait around one minute, then reload Kibana:
 
 ```text
-data/raw/gdelt/events/date=YYYY-MM-DD/
-data/raw/finance/commodities/date=YYYY-MM-DD/
+http://localhost:5601
 ```
-
-If they do not exist, trigger the Airflow DAG again.
 
 ---
 
-### Spark cannot connect to LocalStack
+## Kibana table creates too many buckets
+
+If Kibana shows:
+
+```text
+Trying to create too many buckets
+```
+
+reduce the number of fields used in the table.
+
+Use a simple table such as:
+
+```text
+Rows:
+- Top 5 values of commodity
+- Top 3 values of country_code
+- Top 3 values of risk_level
+- Top 3 values of price_anomaly
+
+Metric:
+- Count of records
+```
+
+Avoid using too many date, float or high-cardinality fields as table rows.
+
+---
+
+## Spark cannot connect to LocalStack
 
 Make sure LocalStack is running:
 
@@ -634,32 +1266,138 @@ The Spark scripts are configured to connect to LocalStack through:
 http://172.17.0.1:5566
 ```
 
-This endpoint allows Spark inside Docker to access the LocalStack service exposed on the host.
+This endpoint allows Spark inside Docker to access LocalStack exposed on the host.
 
 ---
 
-### Spark tasks appear green but no formatted data is created
+## GDELT formatted layer is empty
 
-Check whether the DAG tasks are still placeholders.
-
-The Spark transformation tasks must execute:
+If the formatted GDELT layer only contains:
 
 ```text
-/opt/airflow/scripts/transform/format_gdelt.py
-/opt/airflow/scripts/transform/format_commodities.py
+_SUCCESS
 ```
 
-If they are implemented as dummy tasks, they will not generate formatted data.
+but no Parquet files, Spark probably did not parse the ZIP correctly or the filtered DataFrame was empty.
+
+The correct GDELT formatting script must read ZIP files as binary files, extract the internal CSV and then parse the tab-separated rows.
+
+Expected formatted output:
+
+```text
+data/formatted/gdelt/events/event_date=YYYY-MM-DD/part-00000-....snappy.parquet
+```
 
 ---
 
-## 🎯 Current Project Output
+## Risk index is empty
 
-At this stage, the project produces two formatted Parquet datasets:
+If `build_risk_index.py` returns:
 
 ```text
-s3a://geopolitical-data-lake/data/formatted/gdelt/events
-s3a://geopolitical-data-lake/data/formatted/finance/commodities
+Risk index is empty. Check that GDELT and commodities have matching dates.
 ```
 
-These datasets are ready for downstream analytical processing and visualization layers.
+the formatted GDELT event dates and commodity market dates probably do not match.
+
+The current project uses a cross-join strategy in the usage layer to combine historical geopolitical events with the latest commodity market snapshot.
+
+---
+
+## Elasticsearch index exists but IDs contain None
+
+If document IDs look like:
+
+```text
+None_010_Natural_Gas
+```
+
+the indexing script is probably using an old field name such as `date`.
+
+The corrected document ID should use:
+
+```text
+event_date
+market_date
+country_code
+commodity
+```
+
+Expected ID:
+
+```text
+2014-02-18_2026-06-12_020_Natural_Gas
+```
+
+---
+
+## Project Notes
+
+### Why a cross-join is used in the usage layer
+
+The GDELT event files may contain historical event dates, while the commodity prices are collected from the current market date.
+
+Since the goal of the project is to demonstrate a complete Data Lake pipeline and create a final analytical usage dataset, the usage layer combines aggregated geopolitical indicators with the latest commodity market snapshot using a cross-join.
+
+This allows the project to produce a complete risk index even when both data sources do not share the same exact date.
+
+---
+
+### Why Parquet is used
+
+The raw data arrives as ZIP and JSON files, which are not ideal for analytical processing.
+
+The formatted layer converts them into Parquet because Parquet is columnar, compressed and suitable for Spark-based analytical workloads.
+
+---
+
+### Why Elasticsearch and Kibana are used
+
+Elasticsearch stores the final risk index as searchable analytical documents.
+
+Kibana provides a visual dashboard to explore:
+
+```text
+risk_score
+risk_level
+commodity
+country_code
+price_anomaly
+daily_return_pct
+```
+
+This completes the exposition layer of the project.
+
+---
+
+## Final Project Output
+
+The final output is an indexed and visualized geopolitical risk dataset:
+
+```text
+Elasticsearch index:
+geopolitical-risk-index
+```
+
+Kibana dashboard:
+
+```text
+Global Geopolitical Risk Dashboard
+```
+
+The dashboard allows users to monitor:
+
+```text
+Average risk score by commodity
+Risk level distribution
+Price anomalies by commodity and country
+Average risk score by country
+```
+
+---
+
+## Authors
+
+Project developed by Martina Serafini, Massimo Teofilo and Fabián Robledo.
+
+---

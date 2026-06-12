@@ -1,0 +1,84 @@
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pytest_cache/
+*.mypy_cache/
+*.coverage
+htmlcov/
+
+# =========================
+# Virtual environments
+# =========================
+.venv/
+venv/
+env/
+ENV/
+
+# =========================
+# Airflow local files
+# =========================
+airflow.db
+airflow-webserver.pid
+standalone_admin_password.txt
+logs/
+data/logs/
+data/tmp/
+
+# =========================
+# LocalStack / runtime data
+# =========================
+data/cache/
+data/lib/
+data/tmp/
+*.pickle
+
+# =========================
+# Certificates / keys
+# =========================
+*.pem
+*.key
+*.crt
+
+# =========================
+# Generated Data Lake files
+# =========================
+data/raw/
+data/formatted/
+data/usage/
+*.parquet
+*.snappy.parquet
+*.zip
+
+# =========================
+# Elasticsearch / Kibana runtime data
+# =========================
+elasticsearch_data/
+.kibana_task_manager/
+
+# Keep Kibana exported dashboards
+!kibana/
+!kibana/*.ndjson
+
+# =========================
+# Docker / local environment
+# =========================
+.env
+.env.*
+!.env.example
+
+# =========================
+# IDE / OS files
+# =========================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# =========================
+# Jupyter
+# =========================
+.ipynb_checkpoints/
