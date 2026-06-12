@@ -18,12 +18,40 @@ services:
     networks:
       - geopolitical_network
 
+  elasticsearch:
+    container_name: geopolitical_elasticsearch
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.3
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms256m -Xmx256m
+    ports:
+      - "9200:9200"
+    mem_limit: 768m
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - geopolitical_network
+
+  kibana:
+    container_name: geopolitical_kibana
+    image: docker.elastic.co/kibana/kibana:8.11.3
+    depends_on:
+      - elasticsearch
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    networks:
+      - geopolitical_network
+
   airflow:
     container_name: geopolitical_airflow
-    build: . # Compila il Dockerfile locale con Java 11 pre-installato
+    build: .
     restart: always
     depends_on:
       - localstack
+      - elasticsearch
     ports:
       - "8888:8080"
     environment:
@@ -37,3 +65,6 @@ services:
     command: bash -c "airflow db init && airflow users create --username airflow --password airflow --firstname Admin --lastname Admin --role Admin --email admin@example.com; airflow standalone"
     networks:
       - geopolitical_network
+
+volumes:
+  elasticsearch_data:
