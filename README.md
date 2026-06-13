@@ -18,6 +18,7 @@ The final goal is to generate a **Global Geopolitical Risk Index** by combining 
 * [Pipeline Stages](#pipeline-stages)
 * [Technologies Used](#technologies-used)
 * [Quick Start Guide](#quick-start-guide)
+* [One-command Pipeline Execution](#one-command-pipeline-execution)
 * [Running the Pipeline with Airflow](#running-the-pipeline-with-airflow)
 * [Running Scripts Manually](#running-scripts-manually)
 * [Inspecting the Data Lake](#inspecting-the-data-lake)
@@ -101,40 +102,20 @@ Main components:
 ```text
 .
 ├── dags/
-│   ├── __pycache__/
 │   └── global_geopolitical_risk_pipeline.py
 │
-├── data/
-│   ├── cache/
-│   │   ├── machine.json
-│   │   ├── server.test.pem
-│   │   ├── server.test.pem.crt
-│   │   ├── server.test.pem.key
-│   │   └── service-catalog-2_3_2-1_31_58.pickle
-│   ├── lib/
-│   ├── logs/
-│   ├── tmp/
-│   └── usage/
-│
 ├── kibana/
+│   └── export.ndjson
 │
 ├── scripts/
 │   ├── analytics/
 │   │   ├── build_risk_index.py
 │   │   └── index_to_elasticsearch.py
 │   │
-│   ├── combine/
-│   │
 │   ├── extract/
-│   │   ├── __pycache__/
 │   │   ├── extract_commodities.py
 │   │   ├── extract_gdelt.py
 │   │   └── validate_raw_data.py
-│   │
-│   ├── index/
-│   │   └── create_index.py
-│   │
-│   ├── ml/
 │   │
 │   └── transform/
 │       ├── format_commodities.py
@@ -143,27 +124,32 @@ Main components:
 ├── check_s3.py
 ├── docker-compose.yaml
 ├── Dockerfile
-├── init_datalake.py
 ├── download_samples.py
-└── README.md
+├── init_datalake.py
+├── run_pipeline.py
+├── README.md
+└── .gitignore
 ```
+
+
 
 ### Main files
 
-| File                                   | Purpose                                                     |
-| -------------------------------------- | ----------------------------------------------------------- |
-| `global_geopolitical_risk_pipeline.py` | Airflow DAG that orchestrates the complete pipeline         |
-| `extract_gdelt.py`                     | Downloads raw GDELT event files                             |
-| `extract_commodities.py`               | Downloads commodity market data                             |
-| `validate_raw_data.py`                 | Validates the raw ingestion layer                           |
-| `format_gdelt.py`                      | Converts raw GDELT ZIP files into formatted Parquet         |
-| `format_commodities.py`                | Converts commodity JSON files into formatted Parquet        |
-| `build_risk_index.py`                  | Builds the final usage layer and calculates risk indicators |
-| `index_to_elasticsearch.py`            | Indexes the final usage layer into Elasticsearch            |
-| `create_index.py`                      | Optional helper script for Elasticsearch index creation     |
-| `init_datalake.py`                     | Creates the LocalStack S3 bucket                            |
-| `check_s3.py`                          | Lists the content of the S3 Data Lake                       |
-| `download_samples.py`                  | Downloads S3 objects into the local `data/` folder          |
+| File                                   | Purpose                                                                                      |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `global_geopolitical_risk_pipeline.py` | Airflow DAG that orchestrates the complete pipeline                                          |
+| `extract_gdelt.py`                     | Downloads raw GDELT event files                                                              |
+| `extract_commodities.py`               | Downloads commodity market data                                                              |
+| `validate_raw_data.py`                 | Validates the raw ingestion layer                                                            |
+| `format_gdelt.py`                      | Converts raw GDELT ZIP files into formatted Parquet                                          |
+| `format_commodities.py`                | Converts commodity JSON files into formatted Parquet                                         |
+| `build_risk_index.py`                  | Builds the final usage layer and calculates risk indicators                                  |
+| `index_to_elasticsearch.py`            | Indexes the final usage layer into Elasticsearch                                             |
+| `init_datalake.py`                     | Creates or verifies the LocalStack S3 bucket                                                 |
+| `run_pipeline.py`                      | One-command launcher that initializes the Data Lake bucket and triggers the full Airflow DAG |
+| `check_s3.py`                          | Lists the content of the S3 Data Lake                                                        |
+| `download_samples.py`                  | Downloads S3 objects into the local `data/` folder                                           |
+| `kibana/export.ndjson`                 | Optional Kibana dashboard export                                                             |
 
 ---
 
@@ -808,23 +794,37 @@ LocalStack S3:  http://localhost:5566
 
 ---
 
-## 4. Initialize the Data Lake
+## 4. Launch the Full Pipeline
 
-Create the required S3 bucket inside LocalStack:
+After the infrastructure is running, the complete pipeline can be launched with one command:
 
 ```powershell
-python init_datalake.py
+python run_pipeline.py
 ```
 
-Expected bucket:
+This launcher script performs the following actions:
 
 ```text
-geopolitical-data-lake
+1. Waits until LocalStack is available.
+2. Waits until Elasticsearch is available.
+3. Waits until Airflow is available.
+4. Initializes the LocalStack S3 bucket by calling init_datalake.py.
+5. Unpauses the Airflow DAG.
+6. Triggers the full Airflow pipeline.
+```
+
+The bucket initialization is handled automatically by `run_pipeline.py`, so it is not necessary to run `init_datalake.py` manually during the normal execution flow.
+
+The complete startup sequence is:
+
+```powershell
+docker compose up -d
+python run_pipeline.py
 ```
 
 ---
 
-## 5. Open Airflow
+## 5. Monitor the Pipeline
 
 Access Airflow:
 
@@ -845,15 +845,86 @@ Find the DAG:
 global_geopolitical_risk_pipeline
 ```
 
-Activate it if necessary and click:
+After running `python run_pipeline.py`, the DAG should already be triggered automatically.
+
+The full DAG execution can be monitored from the Airflow web interface.
+
+---
+
+## One-command Pipeline Execution
+
+The project includes a launcher script:
 
 ```text
-Trigger DAG
+run_pipeline.py
 ```
+
+This script is designed to simplify the execution of the whole project.
+
+After starting the Docker infrastructure:
+
+```powershell
+docker compose up -d
+```
+
+the full data pipeline can be started with:
+
+```powershell
+python run_pipeline.py
+```
+
+This script automatically initializes the Data Lake bucket and triggers the Airflow DAG.
+
+Internally, it runs the Data Lake initialization step through:
+
+```text
+init_datalake.py
+```
+
+The purpose of `init_datalake.py` is to create or verify the LocalStack S3 bucket used by the project:
+
+```text
+geopolitical-data-lake
+```
+
+This bucket is required because all raw, formatted and usage datasets are stored under:
+
+```text
+s3://geopolitical-data-lake/
+```
+
+The Docker containers only start the infrastructure. They do not automatically create the S3 bucket. Therefore, `init_datalake.py` prepares the local Data Lake before the Airflow DAG starts writing data.
+
+The complete one-command execution flow is:
+
+```text
+docker compose up -d
+        ↓
+python run_pipeline.py
+        ↓
+init_datalake.py creates/verifies the S3 bucket
+        ↓
+Airflow DAG is unpaused
+        ↓
+Airflow DAG is triggered
+        ↓
+extract → validate → format → combine → index
+```
+
+This supports the “run all in once” requirement, since the whole data pipeline can be launched from a single command after the Docker infrastructure is running.
 
 ---
 
 ## Running the Pipeline with Airflow
+
+The recommended way to execute the full pipeline is:
+
+```powershell
+docker compose up -d
+python run_pipeline.py
+```
+
+The `run_pipeline.py` script initializes the Data Lake bucket, unpauses the DAG and triggers the complete Airflow workflow.
 
 The full DAG runs all stages:
 
@@ -875,15 +946,25 @@ After a successful execution:
 4. Elasticsearch contains the `geopolitical-risk-index` index.
 5. Kibana can display the dashboard.
 
+The DAG can also be triggered manually from the Airflow UI if needed:
+
+```text
+http://localhost:8888
+```
+
 ---
 
 ## Running Scripts Manually
 
-The scripts can also be executed manually.
+The scripts can also be executed manually for debugging or development purposes.
 
 ---
 
-## Initialize LocalStack S3 Bucket
+## Initialize LocalStack S3 Bucket Manually
+
+Normally, this step is executed automatically by `run_pipeline.py`.
+
+If needed, the bucket can also be initialized manually with:
 
 ```powershell
 python init_datalake.py
@@ -899,7 +980,31 @@ python check_s3.py
 
 ---
 
-## Run GDELT Formatting
+## Run GDELT Extraction Manually
+
+```powershell
+docker exec -it geopolitical_airflow python /opt/airflow/scripts/extract/extract_gdelt.py
+```
+
+---
+
+## Run Commodities Extraction Manually
+
+```powershell
+docker exec -it geopolitical_airflow python /opt/airflow/scripts/extract/extract_commodities.py
+```
+
+---
+
+## Run Raw Data Validation Manually
+
+```powershell
+docker exec -it geopolitical_airflow python /opt/airflow/scripts/extract/validate_raw_data.py
+```
+
+---
+
+## Run GDELT Formatting Manually
 
 ```powershell
 docker exec -it geopolitical_airflow python /opt/airflow/scripts/transform/format_gdelt.py
@@ -907,7 +1012,7 @@ docker exec -it geopolitical_airflow python /opt/airflow/scripts/transform/forma
 
 ---
 
-## Run Commodities Formatting
+## Run Commodities Formatting Manually
 
 ```powershell
 docker exec -it geopolitical_airflow python /opt/airflow/scripts/transform/format_commodities.py
@@ -915,7 +1020,7 @@ docker exec -it geopolitical_airflow python /opt/airflow/scripts/transform/forma
 
 ---
 
-## Build Risk Index
+## Build Risk Index Manually
 
 ```powershell
 docker exec -it geopolitical_airflow python /opt/airflow/scripts/analytics/build_risk_index.py
@@ -923,7 +1028,7 @@ docker exec -it geopolitical_airflow python /opt/airflow/scripts/analytics/build
 
 ---
 
-## Index to Elasticsearch
+## Index to Elasticsearch Manually
 
 ```powershell
 docker exec -it geopolitical_airflow python /opt/airflow/scripts/analytics/index_to_elasticsearch.py
@@ -1085,6 +1190,7 @@ A full successful execution should produce:
 [OK] Docker containers are running
 [OK] LocalStack bucket exists
 [OK] Airflow is accessible
+[OK] run_pipeline.py triggers the complete Airflow DAG
 [OK] Raw GDELT ZIP file exists
 [OK] Raw commodities JSON file exists
 [OK] Raw validation succeeds
@@ -1104,6 +1210,7 @@ Example Elasticsearch document:
 ```json
 {
   "event_date": "2014-02-18",
+  "market_date": "2026-06-12",
   "country_code": "020",
   "commodity": "Brent_Oil",
   "series_id": "BZ=F",
@@ -1117,8 +1224,8 @@ Example Elasticsearch document:
   "price_anomaly_score": 2.5116,
   "risk_score": 57.05,
   "risk_level": "Medium",
-  "commodity_source": "Yahoo Finance",
-  "market_date": "2026-06-12"
+  "sample_source_url": "https://example.com",
+  "commodity_source": "Yahoo Finance"
 }
 ```
 
@@ -1138,10 +1245,47 @@ docker compose up -d
 
 ## S3 bucket does not exist
 
-Run:
+Normally, `run_pipeline.py` initializes the bucket automatically.
+
+If needed, run:
 
 ```powershell
 python init_datalake.py
+```
+
+---
+
+## run_pipeline.py cannot trigger the DAG
+
+If the launcher cannot trigger the DAG, first check that the Airflow container is running:
+
+```powershell
+docker ps
+```
+
+The expected Airflow container name is:
+
+```text
+geopolitical_airflow
+```
+
+If Airflow is not ready yet, wait one or two minutes and run again:
+
+```powershell
+python run_pipeline.py
+```
+
+If the DAG still cannot be triggered, inspect the Airflow logs:
+
+```powershell
+docker logs geopolitical_airflow --tail 100
+```
+
+You can also trigger the DAG manually from inside the Airflow container:
+
+```powershell
+docker exec geopolitical_airflow airflow dags unpause global_geopolitical_risk_pipeline
+docker exec geopolitical_airflow airflow dags trigger global_geopolitical_risk_pipeline
 ```
 
 ---
@@ -1332,6 +1476,28 @@ Expected ID:
 ---
 
 ## Project Notes
+
+### Why `init_datalake.py` exists
+
+`docker compose up -d` starts the infrastructure, but it does not automatically create the S3 bucket inside LocalStack.
+
+The project stores all Data Lake files under:
+
+```text
+s3://geopolitical-data-lake/
+```
+
+Therefore, the bucket must exist before the ingestion tasks write data.
+
+The script `init_datalake.py` creates or verifies this bucket. During normal execution, it is called automatically by:
+
+```text
+run_pipeline.py
+```
+
+This makes the project easier to run while keeping the Data Lake initialization logic separated from the Airflow data-processing DAG.
+
+---
 
 ### Why a cross-join is used in the usage layer
 
