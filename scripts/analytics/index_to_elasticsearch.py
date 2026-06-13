@@ -110,21 +110,6 @@ def generate_actions(records):
             "_id": doc_id,
             "_source": record
         }
-    for record in records:
-        record = clean_record(record)
-
-        doc_id = (
-            f"{record.get('date')}_"
-            f"{record.get('country_code')}_"
-            f"{record.get('commodity')}"
-        )
-
-        yield {
-            "_index": INDEX_NAME,
-            "_id": doc_id,
-            "_source": record
-        }
-
 
 def index_to_elasticsearch():
     spark = create_spark_session()

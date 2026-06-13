@@ -63,7 +63,8 @@ def format_commodities_pipeline():
             print("⚠️ No columns matched the target commodities array.")
 
     except Exception as e:
-        print(f"❌ Critical error during Commodities Spark processing: {e}")
+        print(f"❌ Critical error during Commodities Spark processing: {e}") 
+        raise e   # Re-raise the exception so Airflow marks the task as failed instead of considering it successful.
     finally:
         spark.stop()
 
