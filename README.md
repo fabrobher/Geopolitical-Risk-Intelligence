@@ -388,14 +388,42 @@ geopolitical_kibana
 
 ### 2. Install local Python dependencies
 
+On Windows, use:
+
 ```powershell
 python -m pip install boto3 requests yfinance
 ```
 
+If `python` is not recognized, use the Windows Python launcher:
+
+```powershell
+py -m pip install boto3 requests yfinance
+```
+
+On Linux or cloud environments, use:
+
+```bash
+python3 -m pip install boto3 requests yfinance
+```
+
 ### 3. Run the full pipeline
+
+On Windows, run:
 
 ```powershell
 python run_pipeline.py
+```
+
+If `python` is not recognized, use:
+
+```powershell
+py run_pipeline.py
+```
+
+On Linux or cloud environments, use:
+
+```bash
+python3 run_pipeline.py
 ```
 
 This script:
@@ -423,7 +451,6 @@ Password: airflow
 ```text
 http://localhost:5601
 ```
-
 ---
 
 ## Inspecting the Data Lake
