@@ -191,14 +191,19 @@ def build_risk_index():
             .withColumn("event_date_clean", to_date(col("event_date")))
             .groupBy(
                 col("event_date_clean").alias("event_date"),
-                col("country_code")
+                col("country_code"),
+                col("country_name"),
+                col("country_iso3")
             )
             .agg(
                 count("*").alias("event_count"),
                 avg("avg_tone").alias("avg_tone"),
                 avg("goldstein_score").alias("avg_goldstein_score"),
                 spark_sum("num_mentions").alias("total_mentions"),
-                spark_max("source_url").alias("sample_source_url")
+                spark_max("source_url").alias("sample_source_url"),
+                spark_max("action_geo_fullname").alias("sample_action_geo_fullname"),
+                avg("action_geo_lat").alias("avg_action_geo_lat"),
+                avg("action_geo_long").alias("avg_action_geo_long")
             )
         )
 
@@ -268,6 +273,11 @@ def build_risk_index():
                 "event_date",
                 "market_date",
                 "country_code",
+                "country_name",
+                "country_iso3",
+                "sample_action_geo_fullname",
+                "avg_action_geo_lat",
+                "avg_action_geo_long",
                 "commodity",
                 "series_id",
                 "event_count",
