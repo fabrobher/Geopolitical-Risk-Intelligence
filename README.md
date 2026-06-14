@@ -23,6 +23,7 @@ The final goal is to generate a **Global Geopolitical Risk Index** by combining 
 * [Running the Pipeline with Airflow](#running-the-pipeline-with-airflow)
 * [Running Scripts Manually](#running-scripts-manually)
 * [Inspecting the Data Lake](#inspecting-the-data-lake)
+* [Downloading Data Lake Files Locally](#downloading-data-lake-files-locally)
 * [Elasticsearch and Kibana](#elasticsearch-and-kibana)
 * [Dashboard Visualizations](#dashboard-visualizations)
 * [Expected Output](#expected-output)
@@ -110,6 +111,8 @@ Main components:
 ├── dags/
 │   └── global_geopolitical_risk_pipeline.py
 │
+├── data/
+│
 ├── kibana/
 │   └── export.ndjson
 │
@@ -137,7 +140,9 @@ Main components:
 └── .gitignore
 ```
 
-Runtime folders and generated files such as `data/raw/`, `data/formatted/`, `data/usage/`, `logs/`, `__pycache__/`, LocalStack cache files and temporary certificates are created during execution and should not be committed to the repository. The pipeline can regenerate them when it runs.
+Runtime folders and generated files such as `data/raw/`, `data/formatted/`, `data/usage/`, `logs/`, `__pycache__/`, LocalStack cache files and temporary certificates are created during execution and should not be committed to the repository.
+
+The `data/` folder may exist in the repository as an empty base folder, but the generated Data Lake files can be recreated by running the pipeline.
 
 ### Main files
 
@@ -1093,7 +1098,9 @@ http://localhost:9200/geopolitical-risk-index/_search?pretty
 
 ## Inspecting the Data Lake
 
-Run:
+The main Data Lake output is written to LocalStack S3.
+
+To inspect the content of the simulated S3 Data Lake, run:
 
 ```powershell
 python check_s3.py
@@ -1111,21 +1118,62 @@ data/formatted/finance/commodities/price_date=YYYY-MM-DD/...
 data/usage/geopolitical_risk_index/market_date=YYYY-MM-DD/...
 ```
 
+This command lists the objects stored inside the LocalStack S3 bucket. These objects may not appear immediately as local folders in the project directory because the pipeline writes to S3-compatible storage.
+
 ---
 
-## Downloading Samples Locally
+## Downloading Data Lake Files Locally
 
-To download S3 objects into the local project folder:
+The pipeline stores the generated datasets inside LocalStack S3, not directly as local folders in the project directory.
+
+After running the full pipeline:
+
+```powershell
+docker compose up -d
+python run_pipeline.py
+```
+
+the Data Lake content can be checked with:
+
+```powershell
+python check_s3.py
+```
+
+This command lists the objects stored in the LocalStack S3 bucket, including the raw, formatted and usage layers:
+
+```text
+data/raw/...
+data/formatted/...
+data/usage/...
+```
+
+If local copies of these files are needed, they can be downloaded from LocalStack S3 into the project folder with:
 
 ```powershell
 python download_samples.py
 ```
 
-This recreates the S3 folder structure locally under:
+This script downloads the S3 objects and recreates the Data Lake folder structure locally:
 
 ```text
 data/
+├── raw/
+├── formatted/
+└── usage/
 ```
+
+The local `data/raw/`, `data/formatted/` and `data/usage/` folders are generated outputs and can be recreated by running the pipeline again.
+
+LocalStack may also create internal runtime folders such as:
+
+```text
+data/cache/
+data/lib/
+data/logs/
+data/tmp/
+```
+
+These folders are used internally by the local infrastructure and are not part of the analytical Data Lake output.
 
 ---
 
@@ -1923,6 +1971,49 @@ run_pipeline.py
 ```
 
 This makes the project easier to run while keeping the Data Lake initialization logic separated from the Airflow data-processing DAG.
+
+---
+
+### Why Data Lake folders may not appear locally immediately
+
+The project writes the main Data Lake outputs to LocalStack S3. Therefore, folders such as `data/raw/`, `data/formatted/` and `data/usage/` may not appear directly in the local project directory after running the Airflow pipeline.
+
+To inspect the Data Lake, use:
+
+```powershell
+python check_s3.py
+```
+
+To download the generated files locally, use:
+
+```powershell
+python download_samples.py
+```
+
+---
+
+### Why `data/cache/` may appear locally
+
+LocalStack may create internal runtime files under folders such as:
+
+```text
+data/cache/
+data/lib/
+data/logs/
+data/tmp/
+```
+
+These folders can contain internal LocalStack files, temporary certificates, service metadata or cache files.
+
+They are used by the local infrastructure and are not part of the analytical Data Lake output.
+
+The analytical Data Lake layers are:
+
+```text
+data/raw/
+data/formatted/
+data/usage/
+```
 
 ---
 
