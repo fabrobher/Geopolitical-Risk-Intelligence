@@ -2,7 +2,8 @@ import io
 import zipfile
 
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import col, to_date
+from pyspark.sql.functions import col, to_date, create_map, lit, element_at
+from pyspark.sql.types import StructType, StructField, StringType
 
 
 def create_spark_session():
@@ -28,6 +29,24 @@ def create_spark_session():
         )
         .getOrCreate()
     )
+
+
+GDELT_SCHEMA = StructType([
+    StructField("event_date_raw", StringType(), True),
+    StructField("actor1_country", StringType(), True),
+    StructField("actor2_country", StringType(), True),
+    StructField("event_code", StringType(), True),
+    StructField("event_base_code", StringType(), True),
+    StructField("event_root_code", StringType(), True),
+    StructField("goldstein_score", StringType(), True),
+    StructField("num_mentions", StringType(), True),
+    StructField("avg_tone", StringType(), True),
+    StructField("action_geo_fullname", StringType(), True),
+    StructField("country_code", StringType(), True),
+    StructField("action_geo_lat", StringType(), True),
+    StructField("action_geo_long", StringType(), True),
+    StructField("source_url", StringType(), True),
+])
 
 
 def extract_lines_from_zip(file_tuple):
@@ -57,26 +76,83 @@ def extract_lines_from_zip(file_tuple):
 
 
 def safe_get(fields, index):
+    """Safely get a field by position and convert empty strings to None."""
     if len(fields) > index:
-        return fields[index]
+        value = fields[index]
+        return value if value != "" else None
     return None
 
 
 def parse_gdelt_line(line):
+    """
+    Parse one GDELT 2.0 event line.
+
+    Correct positions verified from the raw GDELT CSV:
+    - 53: ActionGeo_CountryCode
+    - 60: SOURCEURL
+    """
     fields = line.split("\t")
 
     return {
         "event_date_raw": safe_get(fields, 1),
+
         "actor1_country": safe_get(fields, 7),
         "actor2_country": safe_get(fields, 17),
-        "country_code": safe_get(fields, 26),
-        "event_code": safe_get(fields, 27),
-        "event_root_code": safe_get(fields, 28),
-        "goldstein_score": safe_get(fields, 30),
-        "num_mentions": safe_get(fields, 31),
-        "avg_tone": safe_get(fields, 34),
-        "source_url": safe_get(fields, 57),
+
+        "event_code": safe_get(fields, 25),
+        "event_base_code": safe_get(fields, 26),
+        "event_root_code": safe_get(fields, 27),
+
+        "goldstein_score": safe_get(fields, 29),
+        "num_mentions": safe_get(fields, 30),
+        "avg_tone": safe_get(fields, 33),
+
+        "action_geo_fullname": safe_get(fields, 52),
+        "country_code": safe_get(fields, 53),
+        "action_geo_lat": safe_get(fields, 56),
+        "action_geo_long": safe_get(fields, 57),
+
+        "source_url": safe_get(fields, 60),
     }
+
+
+def create_country_maps():
+    """
+    GDELT ActionGeo_CountryCode uses FIPS-style country codes.
+    """
+    country_name_mapping = {
+        "UP": "Ukraine",
+        "RS": "Russia",
+        "IS": "Israel",
+        "WE": "Palestine",
+        "GZ": "Palestine",
+        "IR": "Iran",
+        "CH": "China",
+        "TW": "Taiwan",
+        "US": "United States",
+    }
+
+    country_iso3_mapping = {
+        "UP": "UKR",
+        "RS": "RUS",
+        "IS": "ISR",
+        "WE": "PSE",
+        "GZ": "PSE",
+        "IR": "IRN",
+        "CH": "CHN",
+        "TW": "TWN",
+        "US": "USA",
+    }
+
+    country_name_expr = create_map(
+        *[item for pair in country_name_mapping.items() for item in (lit(pair[0]), lit(pair[1]))]
+    )
+
+    country_iso3_expr = create_map(
+        *[item for pair in country_iso3_mapping.items() for item in (lit(pair[0]), lit(pair[1]))]
+    )
+
+    return country_name_mapping, country_name_expr, country_iso3_expr
 
 
 def format_gdelt_pipeline():
@@ -86,7 +162,9 @@ def format_gdelt_pipeline():
     raw_path = "s3a://geopolitical-data-lake/data/raw/gdelt/events/*/*.zip"
     output_path = "s3a://geopolitical-data-lake/data/formatted/gdelt/events"
 
-    target_countries = ["UKR", "RUS", "ISR", "PSE", "IRN", "CHN", "TWN", "USA"]
+    country_name_mapping, country_name_expr, country_iso3_expr = create_country_maps()
+
+    target_geo_countries = list(country_name_mapping.keys())
 
     try:
         print("📖 Spark is reading raw GDELT ZIP files from S3 as binary files...")
@@ -110,7 +188,8 @@ def format_gdelt_pipeline():
         print("⚡ Mapping GDELT lines into structured rows...")
         parsed_rdd = lines_rdd.map(parse_gdelt_line)
 
-        df_mapped = spark.createDataFrame(parsed_rdd)
+        # Important: explicit schema avoids Spark inference errors when columns contain many None values.
+        df_mapped = spark.createDataFrame(parsed_rdd, schema=GDELT_SCHEMA)
 
         print("🔎 Sample mapped rows:")
         df_mapped.show(10, truncate=False)
@@ -121,13 +200,21 @@ def format_gdelt_pipeline():
             .withColumn("goldstein_score", col("goldstein_score").cast("double"))
             .withColumn("avg_tone", col("avg_tone").cast("double"))
             .withColumn("num_mentions", col("num_mentions").cast("integer"))
+            .withColumn("action_geo_lat", col("action_geo_lat").cast("double"))
+            .withColumn("action_geo_long", col("action_geo_long").cast("double"))
+            .withColumn("country_name", element_at(country_name_expr, col("country_code")))
+            .withColumn("country_iso3", element_at(country_iso3_expr, col("country_code")))
             .drop("event_date_raw")
         )
 
         print("🔎 Rows before country filter:", df_normalized.count())
 
-        print("🔎 Distinct country_code values:")
-        df_normalized.select("country_code").distinct().show(50, truncate=False)
+        print("🔎 Distinct ActionGeo country_code values:")
+        df_normalized.select(
+            "country_code",
+            "country_name",
+            "country_iso3"
+        ).distinct().show(100, truncate=False)
 
         print("🔎 Distinct actor1_country values:")
         df_normalized.select("actor1_country").distinct().show(50, truncate=False)
@@ -136,25 +223,27 @@ def format_gdelt_pipeline():
         df_normalized.select("actor2_country").distinct().show(50, truncate=False)
 
         df_filtered = df_normalized.filter(
-            col("country_code").isin(target_countries)
-            | col("actor1_country").isin(target_countries)
-            | col("actor2_country").isin(target_countries)
+            col("country_code").isin(target_geo_countries)
         )
 
-        print("🔎 Rows after country filter:", df_filtered.count())
+        print("🔎 Rows after ActionGeo country filter:", df_filtered.count())
 
         df_clean = df_filtered.filter(
             col("event_date").isNotNull()
             & col("country_code").isNotNull()
+            & col("country_name").isNotNull()
+            & col("country_iso3").isNotNull()
         )
 
         clean_count = df_clean.count()
         print("🔎 Rows after cleaning:", clean_count)
 
         if clean_count == 0:
+            print("⚠️ No rows matched the target ActionGeo countries.")
+            print("⚠️ Target ActionGeo codes:", target_geo_countries)
             raise ValueError(
                 "GDELT formatted dataset is empty after filtering and cleaning. "
-                "The ZIP was read correctly, but no rows matched the target countries."
+                "The ZIP was read correctly, but no rows matched the target ActionGeo countries."
             )
 
         print("🔎 Final clean schema:")

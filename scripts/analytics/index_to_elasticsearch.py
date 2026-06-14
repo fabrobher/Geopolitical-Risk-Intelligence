@@ -52,22 +52,34 @@ def create_index_if_missing(es):
             "properties": {
                 "event_date": {"type": "date"},
                 "market_date": {"type": "date"},
+
                 "country_code": {"type": "keyword"},
+                "country_name": {"type": "keyword"},
+                "country_iso3": {"type": "keyword"},
+                "sample_action_geo_fullname": {"type": "text"},
+                "avg_action_geo_lat": {"type": "float"},
+                "avg_action_geo_long": {"type": "float"},
+
                 "commodity": {"type": "keyword"},
                 "series_id": {"type": "keyword"},
+
                 "event_count": {"type": "integer"},
                 "avg_tone": {"type": "float"},
                 "avg_goldstein_score": {"type": "float"},
                 "total_mentions": {"type": "integer"},
+
                 "price_close": {"type": "float"},
                 "daily_return_pct": {"type": "float"},
                 "price_anomaly": {"type": "boolean"},
                 "price_anomaly_score": {"type": "float"},
+
                 "risk_score": {"type": "float"},
                 "risk_level": {"type": "keyword"},
+
                 "ml_risk_cluster": {"type": "integer"},
                 "ml_risk_profile": {"type": "keyword"},
                 "cluster_avg_risk_score": {"type": "float"},
+
                 "sample_source_url": {"type": "text"},
                 "commodity_source": {"type": "keyword"}
             }

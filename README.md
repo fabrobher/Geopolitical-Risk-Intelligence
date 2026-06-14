@@ -10,6 +10,7 @@ The final output is a **Global Geopolitical Risk Index** that combines geopoliti
 * [Architecture](#architecture)
 * [Repository Structure](#repository-structure)
 * [Data Sources](#data-sources)
+* [Country Normalization](#country-normalization)
 * [Data Lake Structure](#data-lake-structure)
 * [Pipeline Tasks](#pipeline-tasks)
 * [Final Risk Index](#final-risk-index)
@@ -35,11 +36,12 @@ This project implements a complete Big Data pipeline with the following stages:
 2. Store raw files in a local S3-compatible Data Lake.
 3. Validate the raw data layer.
 4. Transform raw data into clean Parquet datasets with Spark.
-5. Combine geopolitical and commodity datasets into a final usage layer.
-6. Calculate anomaly indicators and risk scores.
-7. Apply Spark MLlib KMeans clustering to detect risk patterns.
-8. Index the final result into Elasticsearch.
-9. Visualize the result through a Kibana dashboard.
+5. Normalize GDELT country codes into readable country names and ISO-3 country codes.
+6. Combine geopolitical and commodity datasets into a final usage layer.
+7. Calculate anomaly indicators and risk scores.
+8. Apply Spark MLlib KMeans clustering to detect risk patterns.
+9. Index the final result into Elasticsearch.
+10. Visualize the result through a Kibana dashboard.
 
 The final Elasticsearch index is:
 
@@ -142,6 +144,11 @@ event_date
 actor1_country
 actor2_country
 country_code
+country_name
+country_iso3
+action_geo_fullname
+action_geo_lat
+action_geo_long
 event_code
 event_root_code
 goldstein_score
@@ -150,11 +157,26 @@ num_mentions
 source_url
 ```
 
-Target countries used in the project:
+The original GDELT `ActionGeo_CountryCode` values are kept in `country_code`. These are FIPS-style codes, not always ISO country codes. To make the dashboard easier to read and to support the world map visualization, the formatting step also adds:
 
 ```text
-UKR, RUS, ISR, PSE, IRN, CHN, TWN, USA
+country_name
+country_iso3
 ```
+
+Target countries used in the project:
+
+| GDELT/FIPS code | Country name | ISO-3 code |
+| --------------- | ------------ | ---------- |
+| UP              | Ukraine      | UKR        |
+| RS              | Russia       | RUS        |
+| IS              | Israel       | ISR        |
+| WE              | Palestine    | PSE        |
+| GZ              | Palestine    | PSE        |
+| IR              | Iran         | IRN        |
+| CH              | China        | CHN        |
+| TW              | Taiwan       | TWN        |
+| US              | United States | USA       |
 
 ### Yahoo Finance Commodities
 
@@ -181,6 +203,40 @@ daily_return_pct
 source
 price_date
 ```
+
+---
+
+## Country Normalization
+
+The project now includes a country normalization step in:
+
+```text
+scripts/transform/format_gdelt.py
+```
+
+This step converts the raw GDELT `country_code` into two additional fields:
+
+```text
+country_name
+country_iso3
+```
+
+The goal of this change is to avoid showing only technical country codes in Kibana. The dashboard can now display readable country names such as `Ukraine`, `Russia`, `Israel`, `Palestine`, `Iran`, `China`, `Taiwan` and `United States`.
+
+The `country_iso3` field is especially important for the world map. Kibana's EMS World Countries layer uses ISO-3 identifiers, so the map joins:
+
+```text
+EMS world_countries.iso3  →  Elasticsearch country_iso3.keyword
+```
+
+The original `country_code` is still preserved for traceability, but visualizations should use the aggregatable country fields:
+
+```text
+country_name / country_name.keyword  → readable country labels
+country_iso3 / country_iso3.keyword  → world map join field
+```
+
+In Kibana, the `.keyword` suffix may appear because terms aggregations and map joins require aggregatable keyword fields. This is expected.
 
 ---
 
@@ -248,6 +304,11 @@ Main output fields:
 event_date
 market_date
 country_code
+country_name
+country_iso3
+sample_action_geo_fullname
+avg_action_geo_lat
+avg_action_geo_long
 commodity
 series_id
 event_count
@@ -266,6 +327,16 @@ cluster_avg_risk_score
 sample_source_url
 commodity_source
 ```
+
+Country-related fields are interpreted as follows:
+
+| Field | Meaning | Main usage |
+| ----- | ------- | ---------- |
+| `country_code` | Original GDELT/FIPS-style ActionGeo country code | Traceability and debugging |
+| `country_name` | Human-readable country name | Tables, bar charts and labels |
+| `country_iso3` | ISO-3 country code | Kibana world map joins |
+| `sample_action_geo_fullname` | Example geographic location from GDELT | Context in detailed records |
+| `avg_action_geo_lat` / `avg_action_geo_long` | Average event coordinates | Geographic analysis |
 
 ---
 
@@ -356,11 +427,16 @@ The dashboard includes:
 * Global KPIs
 * Risk level distribution
 * Average risk score by commodity
-* Average risk score by country
+* Average risk score by country name
+* World map with average risk score by country
 * ML risk pattern distribution
 * Price anomaly analysis
 * Commodity exposure by ML risk pattern
 * ML cluster risk matrix
+
+Country visualizations were updated to avoid showing only raw country codes. Bar charts and tables now use the country name field, while the world map uses the ISO-3 country field as the join key against the EMS `iso3` property.
+
+In the exported Kibana dashboard, these aggregatable fields may appear as `country_name.keyword` and `country_iso3.keyword`. This is normal in Kibana because terms charts and map joins require keyword fields.
 
 The Kibana dashboard export is stored in:
 
@@ -499,6 +575,8 @@ If the dashboard does not show data, set the time range to:
 Last 15 years
 ```
 
+If country labels still appear as raw codes, make sure the latest `kibana/export.ndjson` file was imported with overwrite enabled and that the Elasticsearch index was recreated after the country normalization fields were added.
+
 ---
 
 ## Cloud Execution with GitHub Codespaces
@@ -605,6 +683,8 @@ If no data appears, set the Kibana time range to:
 Last 15 years
 ```
 
+If country labels still appear as raw codes, reimport the latest `kibana/export.ndjson` file with overwrite enabled and recreate the Elasticsearch index before rerunning the pipeline.
+
 > Note: Codespaces is a cloud execution environment. The forwarded URLs are available while the Codespace is running.
 
 ---
@@ -674,6 +754,12 @@ Check Elasticsearch:
 curl http://localhost:9200/geopolitical-risk-index/_search?pretty
 ```
 
+Check that country names and ISO-3 codes are indexed:
+
+```powershell
+curl "http://localhost:9200/geopolitical-risk-index/_search?pretty&size=1&_source=country_code,country_name,country_iso3,risk_score"
+```
+
 Delete Elasticsearch index if reindexing is needed:
 
 ```powershell
@@ -726,6 +812,44 @@ Then restart:
 docker restart geopolitical_elasticsearch geopolitical_kibana
 ```
 
+### Country names or the world map are not displayed correctly
+
+The latest pipeline adds these country fields:
+
+```text
+country_name
+country_iso3
+```
+
+If Kibana still shows only `country_code`, delete the old Elasticsearch index and rerun the pipeline so the new mapping and documents are created:
+
+```powershell
+curl -X DELETE http://localhost:9200/geopolitical-risk-index
+python run_pipeline.py
+```
+
+On Windows, if `python` is not recognized, use:
+
+```powershell
+py run_pipeline.py
+```
+
+Then reimport the Kibana dashboard export with overwrite enabled:
+
+```text
+kibana/export.ndjson
+```
+
+Expected country fields:
+
+```text
+country_code
+country_name
+country_iso3
+```
+
+For readable labels, visualizations should use the country name field, usually shown as `country_name.keyword` in Kibana. For the world map, the join field should be the ISO-3 field, usually shown as `country_iso3.keyword`.
+
 ### ML fields are missing in Elasticsearch
 
 Delete the existing index and rerun the pipeline:
@@ -758,6 +882,7 @@ The final project output is an indexed and visualized geopolitical risk intellig
 It combines:
 
 * geopolitical event indicators,
+* normalized country names and ISO-3 map fields,
 * commodity market movements,
 * price anomaly detection,
 * rule-based risk scoring,
