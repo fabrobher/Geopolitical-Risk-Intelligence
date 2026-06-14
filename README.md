@@ -6,22 +6,25 @@ The project builds a local Data Lake architecture using **Docker**, **Apache Air
 
 The final output is a **Global Geopolitical Risk Index** that combines geopolitical event data from **GDELT** with commodity market data from **Yahoo Finance**. The result is enriched with rule-based risk indicators, commodity price anomalies and machine-learning risk patterns.
 
-- [Project Overview](#project-overview)
-- [Quick Start](#quick-start)
-- [Architecture](#architecture)
-- [Project Links](#project-links)
-- [Repository Structure](#repository-structure)
-- [Data Sources](#data-sources)
-- [Data Lake Structure](#data-lake-structure)
-- [Pipeline Tasks](#pipeline-tasks)
-- [Final Risk Index](#final-risk-index)
-- [Risk Score Logic](#risk-score-logic)
-- [Machine Learning Enrichment](#machine-learning-enrichment)
-- [Elasticsearch and Kibana](#elasticsearch-and-kibana)
-- [Inspecting the Data Lake](#inspecting-the-data-lake)
-- [Troubleshooting](#troubleshooting)
-- [Final Output](#final-output)
-- [Authors](#authors)
+* [Project Overview](#project-overview)
+* [Architecture](#architecture)
+* [Repository Structure](#repository-structure)
+* [Data Sources](#data-sources)
+* [Data Lake Structure](#data-lake-structure)
+* [Pipeline Tasks](#pipeline-tasks)
+* [Final Risk Index](#final-risk-index)
+* [Risk Score Logic](#risk-score-logic)
+* [Machine Learning Enrichment](#machine-learning-enrichment)
+* [Elasticsearch and Kibana](#elasticsearch-and-kibana)
+* [Quick Start](#quick-start)
+* [Cloud Execution with GitHub Codespaces](#cloud-execution-with-github-codespaces)
+* [Inspecting the Data Lake](#inspecting-the-data-lake)
+* [Downloading Data Locally](#downloading-data-locally)
+* [Useful Commands](#useful-commands)
+* [Troubleshooting](#troubleshooting)
+* [Final Output](#final-output)
+* [Authors](#authors)
+
 ---
 
 ## Project Overview
@@ -451,6 +454,87 @@ Password: airflow
 ```text
 http://localhost:5601
 ```
+
+---
+
+## Cloud Execution with GitHub Codespaces
+
+The project can also be executed in **GitHub Codespaces**, which provides a cloud-based development environment directly from the GitHub repository.
+
+This allows the project to be launched in the cloud without installing the full environment locally.
+
+### 1. Open the project in Codespaces
+
+From the GitHub repository:
+
+```text
+Code → Codespaces → Create codespace on main
+```
+
+Wait until the Codespace environment is ready.
+
+### 2. Start the Docker infrastructure
+
+Inside the Codespaces terminal, run:
+
+```bash
+docker compose up -d
+```
+
+Expected containers:
+
+```text
+geopolitical_localstack
+geopolitical_airflow
+geopolitical_elasticsearch
+geopolitical_kibana
+```
+
+### 3. Install Python dependencies
+
+```bash
+python3 -m pip install boto3 requests yfinance
+```
+
+### 4. Run the full pipeline
+
+```bash
+python3 run_pipeline.py
+```
+
+This initializes the LocalStack S3 bucket, unpauses the Airflow DAG and triggers the full pipeline.
+
+### 5. Open the forwarded ports
+
+In the Codespaces **Ports** tab, the following services can be accessed through forwarded URLs:
+
+```text
+8888 → Airflow
+5601 → Kibana
+9200 → Elasticsearch
+5566 → LocalStack
+```
+
+The most important service for the final result is Kibana:
+
+```text
+Port 5601 → Kibana dashboard
+```
+
+If needed, the visibility of the Kibana port can be changed from `Private` to `Public` in the Ports tab.
+
+### 6. Access the dashboard
+
+Once the pipeline has finished successfully, open the forwarded URL for port `5601`.
+
+The dashboard is:
+
+```text
+Global Geopolitical Risk Dashboard
+```
+
+> Note: Codespaces is a cloud execution environment. The forwarded URLs are available while the Codespace is running.
+
 ---
 
 ## Inspecting the Data Lake
@@ -459,6 +543,12 @@ To check the objects stored in LocalStack S3:
 
 ```powershell
 python check_s3.py
+```
+
+On Windows, if `python` is not recognized, use:
+
+```powershell
+py check_s3.py
 ```
 
 Expected structure:
@@ -479,6 +569,12 @@ To download the generated Data Lake files into the local `data/` folder:
 
 ```powershell
 python download_samples.py
+```
+
+On Windows, if `python` is not recognized, use:
+
+```powershell
+py download_samples.py
 ```
 
 This recreates the local structure:
@@ -567,6 +663,12 @@ curl -X DELETE http://localhost:9200/geopolitical-risk-index
 python run_pipeline.py
 ```
 
+On Windows, if `python` is not recognized, use:
+
+```powershell
+py run_pipeline.py
+```
+
 Expected ML fields:
 
 ```text
@@ -602,6 +704,8 @@ Final dashboard:
 ```text
 Global Geopolitical Risk Dashboard
 ```
+
+The project can be executed locally with Docker Compose or in a cloud development environment using GitHub Codespaces.
 
 ---
 
