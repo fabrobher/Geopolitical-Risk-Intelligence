@@ -1,10 +1,10 @@
 # Global Geopolitical Risk & Commodity Shock Tracker
 
-An end-to-end Big Data project that ingests, stores, validates, transforms, combines, indexes and visualizes geopolitical and financial data.
+An end-to-end Big Data project that ingests, stores, validates, transforms, combines, enriches with machine learning, indexes and visualizes geopolitical and financial data.
 
-The project builds a local Data Lake architecture using Docker, Apache Airflow, LocalStack S3, Apache Spark, Elasticsearch and Kibana.
+The project builds a local Data Lake architecture using Docker, Apache Airflow, LocalStack S3, Apache Spark, Spark MLlib, Elasticsearch and Kibana.
 
-The final goal is to generate a **Global Geopolitical Risk Index** by combining geopolitical event data from GDELT with commodity market data from Yahoo Finance. The resulting dataset is indexed into Elasticsearch and exposed through a Kibana dashboard.
+The final goal is to generate a **Global Geopolitical Risk Index** by combining geopolitical event data from GDELT with commodity market data from Yahoo Finance. The resulting dataset is enriched with machine-learning-based risk patterns, indexed into Elasticsearch and exposed through a Kibana dashboard.
 
 ---
 
@@ -16,6 +16,7 @@ The final goal is to generate a **Global Geopolitical Risk Index** by combining 
 * [Data Sources](#data-sources)
 * [Data Lake Structure](#data-lake-structure)
 * [Pipeline Stages](#pipeline-stages)
+* [Machine Learning Risk Clustering](#machine-learning-risk-clustering)
 * [Technologies Used](#technologies-used)
 * [Quick Start Guide](#quick-start-guide)
 * [One-command Pipeline Execution](#one-command-pipeline-execution)
@@ -23,6 +24,7 @@ The final goal is to generate a **Global Geopolitical Risk Index** by combining 
 * [Running Scripts Manually](#running-scripts-manually)
 * [Inspecting the Data Lake](#inspecting-the-data-lake)
 * [Elasticsearch and Kibana](#elasticsearch-and-kibana)
+* [Dashboard Visualizations](#dashboard-visualizations)
 * [Expected Output](#expected-output)
 * [Troubleshooting](#troubleshooting)
 * [Project Notes](#project-notes)
@@ -41,8 +43,9 @@ This project implements a complete Big Data pipeline with the following objectiv
 4. Transform raw data into clean analytical datasets using Apache Spark.
 5. Combine multiple data sources into a final usage layer.
 6. Calculate geopolitical and commodity-based risk indicators.
-7. Index the final results into Elasticsearch.
-8. Build a Kibana dashboard to expose the results to end users.
+7. Enrich the final risk index with machine-learning-based clusters using Spark MLlib.
+8. Index the final results into Elasticsearch.
+9. Build a Kibana dashboard to expose the results to end users.
 
 The project focuses on geopolitical risk analysis and commodity market shocks.
 
@@ -52,7 +55,7 @@ The final analytical output is a dataset called:
 geopolitical-risk-index
 ```
 
-This dataset contains aggregated geopolitical indicators, commodity price movement indicators, anomaly flags, risk scores and risk levels.
+This dataset contains aggregated geopolitical indicators, commodity price movement indicators, anomaly flags, rule-based risk scores, risk levels and machine-learning risk patterns.
 
 ---
 
@@ -79,6 +82,8 @@ Formatted Parquet Layer
         ↓
 Spark Usage / Combination Layer
         ↓
+Spark MLlib Risk Clustering
+        ↓
 Usage Parquet Layer
         ↓
 Elasticsearch Indexing
@@ -88,11 +93,12 @@ Kibana Dashboard
 
 Main components:
 
-* **Apache Airflow** orchestrates the pipeline.
+* **Apache Airflow** orchestrates the complete pipeline.
 * **LocalStack S3** emulates AWS S3 locally.
-* **Apache Spark / PySpark** performs distributed transformations.
+* **Apache Spark / PySpark** performs distributed data transformations.
+* **Spark MLlib** enriches the final result with machine-learning risk clusters.
 * **Elasticsearch** stores the final indexed analytical dataset.
-* **Kibana** exposes the final results through dashboards.
+* **Kibana** exposes the final results through an interactive dashboard.
 * **Docker Compose** runs all services locally.
 
 ---
@@ -131,7 +137,7 @@ Main components:
 └── .gitignore
 ```
 
-
+Runtime folders and generated files such as `data/raw/`, `data/formatted/`, `data/usage/`, `logs/`, `__pycache__/`, LocalStack cache files and temporary certificates are created during execution and should not be committed to the repository. The pipeline can regenerate them when it runs.
 
 ### Main files
 
@@ -143,13 +149,13 @@ Main components:
 | `validate_raw_data.py`                 | Validates the raw ingestion layer                                                            |
 | `format_gdelt.py`                      | Converts raw GDELT ZIP files into formatted Parquet                                          |
 | `format_commodities.py`                | Converts commodity JSON files into formatted Parquet                                         |
-| `build_risk_index.py`                  | Builds the final usage layer and calculates risk indicators                                  |
+| `build_risk_index.py`                  | Builds the final usage layer, calculates risk indicators and applies ML clustering           |
 | `index_to_elasticsearch.py`            | Indexes the final usage layer into Elasticsearch                                             |
-| `init_datalake.py`                     | Creates or verifies the LocalStack S3 bucket                                                 |
+| `init_datalake.py`                     | Initializes the LocalStack S3 bucket                                                         |
 | `run_pipeline.py`                      | One-command launcher that initializes the Data Lake bucket and triggers the full Airflow DAG |
 | `check_s3.py`                          | Lists the content of the S3 Data Lake                                                        |
 | `download_samples.py`                  | Downloads S3 objects into the local `data/` folder                                           |
-| `kibana/export.ndjson`                 | Optional Kibana dashboard export                                                             |
+| `kibana/export.ndjson`                 | Kibana dashboard export file                                                                 |
 
 ---
 
@@ -314,8 +320,9 @@ This layer combines:
 * Aggregated GDELT geopolitical event indicators.
 * Commodity price movement indicators.
 * Price anomaly detection.
-* Risk score calculation.
+* Rule-based risk score calculation.
 * Risk level classification.
+* Machine-learning risk clusters generated with Spark MLlib KMeans.
 
 Expected usage layer output:
 
@@ -549,6 +556,9 @@ price_anomaly
 price_anomaly_score
 risk_score
 risk_level
+ml_risk_cluster
+ml_risk_profile
+cluster_avg_risk_score
 sample_source_url
 commodity_source
 ```
@@ -557,7 +567,7 @@ commodity_source
 
 ## Risk Score Logic
 
-The final risk score combines geopolitical event intensity, media tone, Goldstein score and commodity price anomaly.
+The final rule-based risk score combines geopolitical event intensity, media tone, Goldstein score and commodity price anomaly.
 
 The current formula is:
 
@@ -598,6 +608,48 @@ High    → risk_score >= 80
 Medium  → risk_score >= 50 and risk_score < 80
 Low     → risk_score < 50
 ```
+
+---
+
+## Machine Learning Risk Clustering
+
+The project enriches the final usage layer with a machine learning step based on Spark MLlib KMeans clustering.
+
+The model uses the following numerical features:
+
+```text
+event_count
+avg_tone
+avg_goldstein_score
+total_mentions
+daily_return_pct
+price_anomaly_score
+risk_score
+```
+
+These features are assembled into a feature vector, standardized and then used to train a KMeans model with three clusters.
+
+The machine learning model produces the following fields:
+
+```text
+ml_risk_cluster
+ml_risk_profile
+cluster_avg_risk_score
+```
+
+The `ml_risk_cluster` field stores the numerical cluster assigned by the KMeans model.
+
+The `ml_risk_profile` field provides a human-readable interpretation of the cluster:
+
+```text
+ML Low-risk pattern
+ML Medium-risk pattern
+ML High-risk pattern
+```
+
+The `cluster_avg_risk_score` field stores the average risk score of the cluster.
+
+This machine-learning enrichment allows the dashboard to show not only manually designed risk levels, but also data-driven risk patterns learned from the final analytical dataset.
 
 ---
 
@@ -666,32 +718,7 @@ Dashboard name:
 Global Geopolitical Risk Dashboard
 ```
 
-Current dashboard visualizations:
-
-1. **Average risk score by commodity**
-
-   * Bar chart.
-   * X-axis: `commodity`
-   * Y-axis: average of `risk_score`
-
-2. **Risk level distribution**
-
-   * Donut chart.
-   * Slice by `risk_level`
-   * Metric: count of records
-
-3. **Price anomalies by commodity and country**
-
-   * Table.
-   * Rows: `commodity`, `country_code`, `risk_level`, `price_anomaly`
-   * Metric: count of records
-   * Filter: `price_anomaly: true`
-
-4. **Average risk score by country**
-
-   * Bar chart.
-   * X-axis: `country_code`
-   * Y-axis: average of `risk_score`
+The dashboard is designed as a risk intelligence tool. It combines a rule-based risk score with machine-learning clustering, allowing users to analyze geopolitical and commodity risk not only by country and commodity, but also by data-driven ML risk patterns.
 
 ---
 
@@ -704,6 +731,7 @@ Current dashboard visualizations:
 | Apache Airflow         | Pipeline orchestration                                                |
 | LocalStack             | Local AWS S3-compatible storage                                       |
 | Apache Spark / PySpark | Distributed data formatting and analytical processing                 |
+| Spark MLlib            | Machine-learning risk clustering                                      |
 | Java 11                | Spark runtime requirement                                             |
 | Python                 | Ingestion, validation, transformation, analytics and indexing scripts |
 | boto3                  | Communication with LocalStack S3                                      |
@@ -792,6 +820,13 @@ Kibana:         http://localhost:5601
 LocalStack S3:  http://localhost:5566
 ```
 
+Airflow credentials:
+
+```text
+Username: airflow
+Password: airflow
+```
+
 ---
 
 ## 4. Launch the Full Pipeline
@@ -848,6 +883,12 @@ global_geopolitical_risk_pipeline
 After running `python run_pipeline.py`, the DAG should already be triggered automatically.
 
 The full DAG execution can be monitored from the Airflow web interface.
+
+After the DAG finishes successfully, open Kibana:
+
+```text
+http://localhost:5601
+```
 
 ---
 
@@ -908,7 +949,7 @@ Airflow DAG is unpaused
         ↓
 Airflow DAG is triggered
         ↓
-extract → validate → format → combine → index
+extract → validate → format → combine → ML clustering → index
 ```
 
 This supports the “run all in once” requirement, since the whole data pipeline can be launched from a single command after the Docker infrastructure is running.
@@ -942,7 +983,7 @@ After a successful execution:
 
 1. Raw data is available in the raw layer.
 2. Formatted Parquet data is available in the formatted layer.
-3. The final risk index is available in the usage layer.
+3. The final ML-enriched risk index is available in the usage layer.
 4. Elasticsearch contains the `geopolitical-risk-index` index.
 5. Kibana can display the dashboard.
 
@@ -1155,13 +1196,6 @@ Timestamp field: market_date
 Recommended time range:
 
 ```text
-From: 2026-06-12 00:00:00
-To: 2026-06-13 00:00:00
-```
-
-or:
-
-```text
 Last 15 years
 ```
 
@@ -1171,14 +1205,386 @@ Recommended dashboard:
 Global Geopolitical Risk Dashboard
 ```
 
-Recommended visualizations:
+---
+
+## Dashboard Visualizations
+
+The final dashboard includes global KPIs, risk distribution charts, commodity and country analysis, machine-learning risk patterns and analytical matrices.
+
+### 1. Global Risk Intelligence Overview
+
+Type:
 
 ```text
-Average risk score by commodity
-Risk level distribution
-Price anomalies by commodity and country
-Average risk score by country
+Text panel
 ```
+
+Purpose:
+
+```text
+Explains the final analytical output of the project and the purpose of the dashboard.
+```
+
+---
+
+### 2. Total Risk Records
+
+Type:
+
+```text
+Metric / KPI
+```
+
+Metric:
+
+```text
+Count of records
+```
+
+Description:
+
+```text
+Total number of geopolitical-commodity risk records indexed in Elasticsearch.
+```
+
+---
+
+### 3. Average Risk Score
+
+Type:
+
+```text
+Metric / KPI
+```
+
+Metric:
+
+```text
+Average of risk_score
+```
+
+Description:
+
+```text
+Average value of the final risk score across all indexed records.
+```
+
+---
+
+### 4. High Risk Records
+
+Type:
+
+```text
+Metric / KPI
+```
+
+Formula:
+
+```text
+count(kql='risk_level: "High"')
+```
+
+Description:
+
+```text
+Number of records classified as high risk according to the final risk level.
+```
+
+---
+
+### 5. Price Anomalies Count
+
+Type:
+
+```text
+Metric / KPI
+```
+
+Formula:
+
+```text
+count(kql='price_anomaly: true')
+```
+
+Description:
+
+```text
+Number of records where a commodity price anomaly was detected.
+```
+
+---
+
+### 6. Risk Level Distribution
+
+Type:
+
+```text
+Donut chart
+```
+
+Configuration:
+
+```text
+Slice by: Top values of risk_level
+Metric: Count of records
+```
+
+Description:
+
+```text
+Distribution of records across low, medium and high risk levels.
+```
+
+---
+
+### 7. Average Risk Score by Commodity
+
+Type:
+
+```text
+Bar vertical
+```
+
+Configuration:
+
+```text
+Horizontal axis: Top values of commodity
+Vertical axis: Average of risk_score
+```
+
+Description:
+
+```text
+Comparison of the average geopolitical risk score associated with each commodity.
+```
+
+---
+
+### 8. Average Risk Score by Country
+
+Type:
+
+```text
+Bar vertical
+```
+
+Configuration:
+
+```text
+Horizontal axis: Top values of country_code
+Vertical axis: Average of risk_score
+```
+
+Description:
+
+```text
+Comparison of the average risk score by country code.
+```
+
+---
+
+### 9. Machine Learning Risk Analysis
+
+Type:
+
+```text
+Text panel
+```
+
+Purpose:
+
+```text
+Explains the Spark MLlib KMeans clustering model and the fields generated by the ML enrichment.
+```
+
+---
+
+### 10. ML Risk Pattern Distribution
+
+Type:
+
+```text
+Donut chart
+```
+
+Configuration:
+
+```text
+Slice by: Top values of ml_risk_profile.keyword
+Metric: Count of records
+```
+
+Description:
+
+```text
+Distribution of the machine-learning risk patterns generated by the KMeans model.
+```
+
+---
+
+### 11. Average Price Anomaly Score by ML Pattern
+
+Type:
+
+```text
+Bar vertical
+```
+
+Configuration:
+
+```text
+Horizontal axis: Top values of ml_risk_profile.keyword
+Vertical axis: Average of price_anomaly_score
+```
+
+Description:
+
+```text
+Average commodity price anomaly intensity for each machine-learning risk pattern.
+```
+
+---
+
+### 12. Average Risk Score by ML Pattern
+
+Type:
+
+```text
+Bar vertical
+```
+
+Configuration:
+
+```text
+Horizontal axis: Top values of ml_risk_profile.keyword
+Vertical axis: Average of risk_score
+```
+
+Description:
+
+```text
+Average risk score for each machine-learning risk pattern.
+```
+
+---
+
+### 13. Commodity Exposure by ML Risk Pattern
+
+Type:
+
+```text
+Heatmap
+```
+
+Configuration:
+
+```text
+Rows: Top values of commodity
+Columns: Top values of ml_risk_profile.keyword
+Cell value: Average of risk_score
+```
+
+Description:
+
+```text
+Relationship between commodities and machine-learning risk patterns based on average risk score.
+```
+
+---
+
+### 14. Price Anomalies by Commodity, Country and ML Pattern
+
+Type:
+
+```text
+Table
+```
+
+Filter:
+
+```text
+price_anomaly: true
+```
+
+Configuration:
+
+```text
+Rows:
+- Top values of commodity
+- Top values of country_code
+- Top values of risk_level
+- Top values of ml_risk_profile.keyword
+
+Metric:
+- Count of records
+```
+
+Description:
+
+```text
+Detailed view of price anomalies grouped by commodity, country, risk level and ML pattern.
+```
+
+---
+
+### 15. ML Cluster Risk Matrix: Commodity, Country and Anomaly Indicators
+
+Type:
+
+```text
+Table
+```
+
+Configuration:
+
+```text
+Rows:
+- Top values of ml_risk_profile.keyword
+- Top values of ml_risk_cluster
+- Top values of commodity
+- Top values of country_code
+- Top values of risk_level
+
+Metrics:
+- Count of records
+- Average of risk_score
+- Maximum of risk_score
+- Average of price_anomaly_score
+- Average of event_count
+- Average of avg_tone
+- Average of avg_goldstein_score
+```
+
+Description:
+
+```text
+Detailed analytical matrix connecting machine-learning clusters with commodities, countries, risk levels, risk scores and anomaly indicators.
+```
+
+---
+
+## Exporting the Kibana Dashboard
+
+The dashboard can be exported from Kibana:
+
+```text
+Stack Management → Saved Objects → Export
+```
+
+When exporting, select:
+
+```text
+Include related objects
+```
+
+The exported file should be stored in:
+
+```text
+kibana/export.ndjson
+```
+
+This file allows the dashboard to be imported into another Kibana instance.
 
 ---
 
@@ -1199,6 +1605,7 @@ A full successful execution should produce:
 [OK] Formatted GDELT Parquet files are created
 [OK] Formatted commodities Parquet files are created
 [OK] Usage risk index Parquet files are created
+[OK] Machine-learning risk clusters are generated
 [OK] Elasticsearch index is created
 [OK] Documents are indexed in Elasticsearch
 [OK] Kibana Data View is created
@@ -1224,6 +1631,9 @@ Example Elasticsearch document:
   "price_anomaly_score": 2.5116,
   "risk_score": 57.05,
   "risk_level": "Medium",
+  "ml_risk_cluster": 1,
+  "ml_risk_profile": "ML Medium-risk pattern",
+  "cluster_avg_risk_score": 63.12,
   "sample_source_url": "https://example.com",
   "commodity_source": "Yahoo Finance"
 }
@@ -1379,17 +1789,13 @@ Trying to create too many buckets
 
 reduce the number of fields used in the table.
 
-Use a simple table such as:
+Use smaller top values, for example:
 
 ```text
-Rows:
-- Top 5 values of commodity
-- Top 3 values of country_code
-- Top 3 values of risk_level
-- Top 3 values of price_anomaly
-
-Metric:
-- Count of records
+commodity: Top 5
+country_code: Top 5
+risk_level: Top 3
+ml_risk_profile.keyword: Top 3
 ```
 
 Avoid using too many date, float or high-cardinality fields as table rows.
@@ -1445,6 +1851,27 @@ Risk index is empty. Check that GDELT and commodities have matching dates.
 the formatted GDELT event dates and commodity market dates probably do not match.
 
 The current project uses a cross-join strategy in the usage layer to combine historical geopolitical events with the latest commodity market snapshot.
+
+---
+
+## Elasticsearch index exists but ML fields are missing
+
+If fields such as the following do not appear in Elasticsearch:
+
+```text
+ml_risk_cluster
+ml_risk_profile
+cluster_avg_risk_score
+```
+
+delete the existing Elasticsearch index and run the pipeline again:
+
+```powershell
+curl -X DELETE http://localhost:9200/geopolitical-risk-index
+python run_pipeline.py
+```
+
+This allows Elasticsearch to recreate the index mapping with the new ML fields.
 
 ---
 
@@ -1509,6 +1936,23 @@ This allows the project to produce a complete risk index even when both data sou
 
 ---
 
+### Why machine learning is used
+
+The project first calculates a rule-based risk score using interpretable business logic.
+
+Then, Spark MLlib KMeans is used to learn data-driven risk patterns from the final analytical dataset.
+
+This combination provides both:
+
+```text
+Interpretable risk scoring
+Data-driven risk clustering
+```
+
+The ML output makes the dashboard more analytical by allowing users to compare countries and commodities across automatically discovered risk patterns.
+
+---
+
 ### Why Parquet is used
 
 The raw data arrives as ZIP and JSON files, which are not ideal for analytical processing.
@@ -1530,6 +1974,9 @@ commodity
 country_code
 price_anomaly
 daily_return_pct
+ml_risk_cluster
+ml_risk_profile
+cluster_avg_risk_score
 ```
 
 This completes the exposition layer of the project.
@@ -1554,10 +2001,19 @@ Global Geopolitical Risk Dashboard
 The dashboard allows users to monitor:
 
 ```text
-Average risk score by commodity
+Total indexed risk records
+Average risk score
+High-risk records
+Price anomalies
 Risk level distribution
-Price anomalies by commodity and country
+Average risk score by commodity
 Average risk score by country
+Machine-learning risk pattern distribution
+Average price anomaly score by ML pattern
+Average risk score by ML pattern
+Commodity exposure by ML risk pattern
+Price anomalies by commodity, country and ML pattern
+ML cluster risk matrix
 ```
 
 ---
