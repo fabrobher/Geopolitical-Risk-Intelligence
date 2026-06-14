@@ -157,7 +157,7 @@ def create_country_maps():
 
 def format_gdelt_pipeline():
     spark = create_spark_session()
-    print("🚀 Spark Engine successfully started inside Docker Linux (IP Bridge Mode)...")
+    print(" Spark Engine successfully started inside Docker Linux (IP Bridge Mode)...")
 
     raw_path = "s3a://geopolitical-data-lake/data/raw/gdelt/events/*/*.zip"
     output_path = "s3a://geopolitical-data-lake/data/formatted/gdelt/events"
@@ -167,31 +167,31 @@ def format_gdelt_pipeline():
     target_geo_countries = list(country_name_mapping.keys())
 
     try:
-        print("📖 Spark is reading raw GDELT ZIP files from S3 as binary files...")
+        print(" Spark is reading raw GDELT ZIP files from S3 as binary files...")
         zip_rdd = spark.sparkContext.binaryFiles(raw_path)
 
         zip_count = zip_rdd.count()
-        print(f"🔎 ZIP files found: {zip_count}")
+        print(f" ZIP files found: {zip_count}")
 
         if zip_count == 0:
             raise ValueError("No GDELT ZIP files found in S3 raw layer.")
 
-        print("📦 Extracting CSV lines from ZIP files...")
+        print(" Extracting CSV lines from ZIP files...")
         lines_rdd = zip_rdd.flatMap(extract_lines_from_zip)
 
         line_count = lines_rdd.count()
-        print(f"🔎 CSV lines extracted from GDELT ZIP files: {line_count}")
+        print(f" CSV lines extracted from GDELT ZIP files: {line_count}")
 
         if line_count == 0:
             raise ValueError("No CSV lines extracted from GDELT ZIP files.")
 
-        print("⚡ Mapping GDELT lines into structured rows...")
+        print(" Mapping GDELT lines into structured rows...")
         parsed_rdd = lines_rdd.map(parse_gdelt_line)
 
         # Important: explicit schema avoids Spark inference errors when columns contain many None values.
         df_mapped = spark.createDataFrame(parsed_rdd, schema=GDELT_SCHEMA)
 
-        print("🔎 Sample mapped rows:")
+        print(" Sample mapped rows:")
         df_mapped.show(10, truncate=False)
 
         df_normalized = (
@@ -207,26 +207,26 @@ def format_gdelt_pipeline():
             .drop("event_date_raw")
         )
 
-        print("🔎 Rows before country filter:", df_normalized.count())
+        print(" Rows before country filter:", df_normalized.count())
 
-        print("🔎 Distinct ActionGeo country_code values:")
+        print(" Distinct ActionGeo country_code values:")
         df_normalized.select(
             "country_code",
             "country_name",
             "country_iso3"
         ).distinct().show(100, truncate=False)
 
-        print("🔎 Distinct actor1_country values:")
+        print(" Distinct actor1_country values:")
         df_normalized.select("actor1_country").distinct().show(50, truncate=False)
 
-        print("🔎 Distinct actor2_country values:")
+        print(" Distinct actor2_country values:")
         df_normalized.select("actor2_country").distinct().show(50, truncate=False)
 
         df_filtered = df_normalized.filter(
             col("country_code").isin(target_geo_countries)
         )
 
-        print("🔎 Rows after ActionGeo country filter:", df_filtered.count())
+        print(" Rows after ActionGeo country filter:", df_filtered.count())
 
         df_clean = df_filtered.filter(
             col("event_date").isNotNull()
@@ -236,29 +236,29 @@ def format_gdelt_pipeline():
         )
 
         clean_count = df_clean.count()
-        print("🔎 Rows after cleaning:", clean_count)
+        print(" Rows after cleaning:", clean_count)
 
         if clean_count == 0:
-            print("⚠️ No rows matched the target ActionGeo countries.")
-            print("⚠️ Target ActionGeo codes:", target_geo_countries)
+            print(" No rows matched the target ActionGeo countries.")
+            print(" Target ActionGeo codes:", target_geo_countries)
             raise ValueError(
                 "GDELT formatted dataset is empty after filtering and cleaning. "
                 "The ZIP was read correctly, but no rows matched the target ActionGeo countries."
             )
 
-        print("🔎 Final clean schema:")
+        print(" Final clean schema:")
         df_clean.printSchema()
 
-        print("🔎 Sample clean rows:")
+        print(" Sample clean rows:")
         df_clean.show(20, truncate=False)
 
-        print("📊 Writing optimized GDELT dataset to S3 partitioned by event_date...")
+        print(" Writing optimized GDELT dataset to S3 partitioned by event_date...")
         df_clean.write.mode("overwrite").partitionBy("event_date").parquet(output_path)
 
-        print("✅ GDELT Spark Processing Layer completed with success!")
+        print(" GDELT Spark Processing Layer completed with success!")
 
     except Exception as e:
-        print(f"❌ Critical error during GDELT Spark processing: {e}")
+        print(f" Critical error during GDELT Spark processing: {e}")
         raise e
 
     finally:
