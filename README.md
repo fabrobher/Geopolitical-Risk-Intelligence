@@ -455,6 +455,50 @@ Password: airflow
 http://localhost:5601
 ```
 
+### 6. Import the Kibana dashboard
+
+The Kibana dashboard is exported in:
+
+```text
+kibana/export.ndjson
+```
+
+To import it:
+
+1. Open Kibana.
+2. Go to:
+
+```text
+Stack Management → Saved Objects
+```
+
+3. Click:
+
+```text
+Import
+```
+
+4. Select:
+
+```text
+kibana/export.ndjson
+```
+
+5. Enable overwrite if Kibana asks for conflict resolution.
+6. Complete the import.
+
+After importing, open:
+
+```text
+Dashboard → Global Geopolitical Risk Dashboard
+```
+
+If the dashboard does not show data, set the time range to:
+
+```text
+Last 15 years
+```
+
 ---
 
 ## Cloud Execution with GitHub Codespaces
@@ -523,14 +567,42 @@ Port 5601 → Kibana dashboard
 
 If needed, the visibility of the Kibana port can be changed from `Private` to `Public` in the Ports tab.
 
-### 6. Access the dashboard
+### 6. Import the Kibana dashboard
 
-Once the pipeline has finished successfully, open the forwarded URL for port `5601`.
+Once Kibana is available through the forwarded URL for port `5601`, import the dashboard export file.
 
-The dashboard is:
+The dashboard export is stored in:
 
 ```text
-Global Geopolitical Risk Dashboard
+kibana/export.ndjson
+```
+
+In Kibana:
+
+```text
+Stack Management → Saved Objects → Import
+```
+
+Select the file:
+
+```text
+kibana/export.ndjson
+```
+
+If Kibana asks about conflicts, enable overwrite and continue the import.
+
+### 7. Access the dashboard
+
+After the import finishes, open:
+
+```text
+Dashboard → Global Geopolitical Risk Dashboard
+```
+
+If no data appears, set the Kibana time range to:
+
+```text
+Last 15 years
 ```
 
 > Note: Codespaces is a cloud execution environment. The forwarded URLs are available while the Codespace is running.
