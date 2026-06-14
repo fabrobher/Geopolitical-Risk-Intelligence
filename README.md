@@ -6,6 +6,24 @@ The project builds a local Data Lake architecture using **Docker**, **Apache Air
 
 The final output is a **Global Geopolitical Risk Index** that combines geopolitical event data from **GDELT** with commodity market data from **Yahoo Finance**. The result is enriched with rule-based risk indicators, commodity price anomalies and machine-learning risk patterns.
 
+- [Project Overview](#project-overview)
+- [Architecture](#architecture)
+- [Project Links](#project-links)
+- [Repository Structure](#repository-structure)
+- [Data Sources](#data-sources)
+- [Data Lake Structure](#data-lake-structure)
+- [Pipeline Tasks](#pipeline-tasks)
+- [Final Risk Index](#final-risk-index)
+- [Risk Score Logic](#risk-score-logic)
+- [Machine Learning Enrichment](#machine-learning-enrichment)
+- [Elasticsearch and Kibana](#elasticsearch-and-kibana)
+- [Quick Start](#quick-start)
+- [Inspecting the Data Lake](#inspecting-the-data-lake)
+- [Downloading Data Locally](#downloading-data-locally)
+- [Useful Commands](#useful-commands)
+- [Troubleshooting](#troubleshooting)
+- [Final Output](#final-output)
+- [Authors](#authors)
 ---
 
 ## Project Overview
