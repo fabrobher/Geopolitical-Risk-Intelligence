@@ -50,7 +50,8 @@ def create_index_if_missing(es):
     mapping = {
         "mappings": {
             "properties": {
-                "date": {"type": "date"},
+                "event_date": {"type": "date"},
+                "market_date": {"type": "date"},
                 "country_code": {"type": "keyword"},
                 "commodity": {"type": "keyword"},
                 "series_id": {"type": "keyword"},
@@ -64,6 +65,9 @@ def create_index_if_missing(es):
                 "price_anomaly_score": {"type": "float"},
                 "risk_score": {"type": "float"},
                 "risk_level": {"type": "keyword"},
+                "ml_risk_cluster": {"type": "integer"},
+                "ml_risk_profile": {"type": "keyword"},
+                "cluster_avg_risk_score": {"type": "float"},
                 "sample_source_url": {"type": "text"},
                 "commodity_source": {"type": "keyword"}
             }
@@ -110,6 +114,7 @@ def generate_actions(records):
             "_id": doc_id,
             "_source": record
         }
+
 
 def index_to_elasticsearch():
     spark = create_spark_session()

@@ -9,8 +9,12 @@ from pyspark.sql.functions import (
     when,
     lit,
     round as spark_round,
-    to_date
+    to_date,
+    row_number
 )
+from pyspark.sql.window import Window
+from pyspark.ml.feature import VectorAssembler, StandardScaler
+from pyspark.ml.clustering import KMeans
 
 
 BUCKET = "geopolitical-data-lake"
@@ -23,7 +27,7 @@ OUTPUT_PATH = f"s3a://{BUCKET}/data/usage/geopolitical_risk_index"
 def create_spark_session():
     return (
         SparkSession.builder
-        .appName("Student3-Geopolitical-Risk-Index")
+        .appName("Student3-Geopolitical-Risk-Index-With-ML")
         .master("local[*]")
         .config(
             "spark.jars.packages",
@@ -42,6 +46,126 @@ def create_spark_session():
         )
         .getOrCreate()
     )
+
+
+def add_ml_risk_clusters(risk_df):
+    """
+    Enrich the final risk index with a Spark MLlib KMeans clustering model.
+
+    The model groups geopolitical-commodity records into data-driven risk patterns.
+
+    Output fields added:
+      - ml_risk_cluster
+      - ml_risk_profile
+      - cluster_avg_risk_score
+    """
+    print("Preparing features for Spark MLlib KMeans clustering...")
+
+    feature_columns = [
+        "event_count",
+        "avg_tone",
+        "avg_goldstein_score",
+        "total_mentions",
+        "daily_return_pct",
+        "price_anomaly_score",
+        "risk_score"
+    ]
+
+    ml_input_df = risk_df.fillna(0, subset=feature_columns)
+
+    assembler = VectorAssembler(
+        inputCols=feature_columns,
+        outputCol="raw_ml_features"
+    )
+
+    assembled_df = assembler.transform(ml_input_df)
+
+    scaler = StandardScaler(
+        inputCol="raw_ml_features",
+        outputCol="ml_features",
+        withStd=True,
+        withMean=True
+    )
+
+    scaler_model = scaler.fit(assembled_df)
+    scaled_df = scaler_model.transform(assembled_df)
+
+    row_count = scaled_df.count()
+    number_of_clusters = 3
+
+    if row_count < number_of_clusters:
+        print("Not enough rows for KMeans clustering. Using fallback ML profile.")
+
+        return (
+            risk_df
+            .withColumn("ml_risk_cluster", lit(0).cast("integer"))
+            .withColumn("cluster_avg_risk_score", spark_round(col("risk_score"), 2))
+            .withColumn("ml_risk_profile", lit("ML single-cluster risk pattern"))
+        )
+
+    print("Training Spark MLlib KMeans model with 3 clusters...")
+
+    kmeans = KMeans(
+        featuresCol="ml_features",
+        predictionCol="ml_risk_cluster",
+        k=number_of_clusters,
+        seed=42
+    )
+
+    model = kmeans.fit(scaled_df)
+
+    clustered_df = (
+        model.transform(scaled_df)
+        .withColumn("ml_risk_cluster", col("ml_risk_cluster").cast("integer"))
+    )
+
+    print("Assigning human-readable ML risk profiles based on average cluster risk score...")
+
+    cluster_stats = (
+        clustered_df
+        .groupBy("ml_risk_cluster")
+        .agg(
+            avg("risk_score").alias("cluster_avg_risk_score")
+        )
+    )
+
+    ranking_window = Window.orderBy(col("cluster_avg_risk_score").asc())
+
+    cluster_profiles = (
+        cluster_stats
+        .withColumn("cluster_rank", row_number().over(ranking_window))
+        .withColumn(
+            "ml_risk_profile",
+            when(col("cluster_rank") == 1, lit("ML Low-risk pattern"))
+            .when(col("cluster_rank") == 2, lit("ML Medium-risk pattern"))
+            .otherwise(lit("ML High-risk pattern"))
+        )
+        .withColumn(
+            "cluster_avg_risk_score",
+            spark_round(col("cluster_avg_risk_score"), 2)
+        )
+        .select(
+            "ml_risk_cluster",
+            "cluster_avg_risk_score",
+            "ml_risk_profile"
+        )
+    )
+
+    enriched_df = (
+        clustered_df
+        .join(cluster_profiles, on="ml_risk_cluster", how="left")
+        .drop("raw_ml_features", "ml_features")
+    )
+
+    print("ML clustering completed successfully.")
+    print("ML cluster distribution:")
+
+    enriched_df.groupBy(
+        "ml_risk_cluster",
+        "ml_risk_profile"
+    ).count().show(truncate=False)
+
+    return enriched_df
 
 
 def build_risk_index():
@@ -110,7 +234,7 @@ def build_risk_index():
 
         joined_df = gdelt_agg.crossJoin(commodities_clean)
 
-        print("Calculating anomaly indicators and risk score...")
+        print("Calculating anomaly indicators and rule-based risk score...")
 
         risk_df = (
             joined_df
@@ -162,19 +286,28 @@ def build_risk_index():
         )
 
         result_count = risk_df.count()
-        print(f"Risk index rows generated: {result_count}")
+        print(f"Risk index rows generated before ML enrichment: {result_count}")
 
         if result_count == 0:
             raise ValueError("Risk index is empty after crossJoin.")
 
-        print("Sample risk index rows:")
+        print("Sample rule-based risk index rows:")
         risk_df.show(20, truncate=False)
 
-        print("Writing usage layer to S3 as Parquet...")
+        print("Adding machine learning risk clusters...")
+        risk_df_with_ml = add_ml_risk_clusters(risk_df)
 
-        risk_df.write.mode("overwrite").partitionBy("market_date").parquet(OUTPUT_PATH)
+        final_count = risk_df_with_ml.count()
+        print(f"Risk index rows generated after ML enrichment: {final_count}")
 
-        print("Student 3 risk index created successfully.")
+        print("Sample ML-enriched risk index rows:")
+        risk_df_with_ml.show(20, truncate=False)
+
+        print("Writing ML-enriched usage layer to S3 as Parquet...")
+
+        risk_df_with_ml.write.mode("overwrite").partitionBy("market_date").parquet(OUTPUT_PATH)
+
+        print("Student 3 risk index with ML clustering created successfully.")
 
     except Exception as e:
         print(f"Critical error while building risk index: {e}")
